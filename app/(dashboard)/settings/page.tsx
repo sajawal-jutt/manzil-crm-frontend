@@ -8,9 +8,12 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import {
   changePassword,
   getCategories,
+  getChatbotSettings,
   getInterests,
   getSessionUser,
   getSources,
+  updateChatbotSettings,
+  type ChatbotSettings,
   type TaxonomyKind,
 } from "@/lib/api";
 import { useAccess, useCan, useSessionFullName } from "@/lib/session";
@@ -135,6 +138,93 @@ function TaxonomySummary({
         Manage
       </button>
     </section>
+  );
+}
+
+function ChatbotSettingsSection() {
+  const [settings, setSettings] = useState<ChatbotSettings | null>(null);
+  const [maxListed, setMaxListed] = useState(3);
+  const [isSaving, setIsSaving] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getChatbotSettings()
+      .then((loaded) => {
+        if (cancelled) return;
+        setSettings(loaded);
+        setMaxListed(loaded.max_listed);
+      })
+      .catch(() => !cancelled && setMessage({ ok: false, text: "Couldn't load the chatbot settings." }));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleSave(e: SubmitEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setIsSaving(true);
+    setMessage(null);
+    try {
+      const saved = await updateChatbotSettings(maxListed);
+      setSettings(saved);
+      setMaxListed(saved.max_listed);
+      setMessage({ ok: true, text: "Saved." });
+    } catch (err) {
+      setMessage({ ok: false, text: err instanceof Error ? err.message : "Something went wrong." });
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  const range = settings?.max_listed_range ?? { min: 1, max: 10 };
+  const options = Array.from({ length: range.max - range.min + 1 }, (_, i) => range.min + i);
+
+  return (
+    <Section title="WhatsApp chatbot">
+      <form onSubmit={handleSave} className="flex flex-col gap-4">
+        <Field label="Properties shown per reply" htmlFor="chatbot-max-listed">
+          {settings ? (
+            <select
+              id="chatbot-max-listed"
+              value={maxListed}
+              onChange={(e) => {
+                setMaxListed(Number(e.target.value));
+                setMessage(null);
+              }}
+              className={inputClass}
+            >
+              {options.map((n) => (
+                <option key={n} value={n}>
+                  {n} {n === 1 ? "property" : "properties"}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <Skeleton className="h-[42px] w-full" />
+          )}
+        </Field>
+        <p className="text-xs text-muted">
+          The chatbot lists this many of the lowest-priced matches. It still tells the client how many matched in total.
+        </p>
+
+        {message && (
+          <p className={`rounded-lg px-3 py-2 text-sm ${message.ok ? "bg-badge-neutral text-ink" : "bg-hot/10 text-hot"}`}>
+            {message.text}
+          </p>
+        )}
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={!settings || isSaving || maxListed === settings.max_listed}
+            className="w-full rounded-lg bg-ink px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+          >
+            {isSaving ? "Saving..." : "Save"}
+          </button>
+        </div>
+      </form>
+    </Section>
   );
 }
 
@@ -279,6 +369,8 @@ export default function SettingsPage() {
               <InfoRow label="Role">{roleName ?? "—"}</InfoRow>
             </div>
           </Section>
+
+          {canManageOptions && <ChatbotSettingsSection />}
         </div>
       </div>
 

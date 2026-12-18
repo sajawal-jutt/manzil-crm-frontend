@@ -2079,6 +2079,13 @@ export type ChatbotTestInput = { message: string; session_id: string; phone: str
 export const sendChatbotTest = (dto: ChatbotTestInput) =>
   apiFetch<{ replies: string[] }>("/chatbot/test", { method: "POST", body: JSON.stringify(dto) });
 
+export type ChatbotSettings = { max_listed: number; max_listed_range: { min: number; max: number } };
+
+export const getChatbotSettings = () => apiFetch<ChatbotSettings>("/chatbot/settings");
+
+export const updateChatbotSettings = (maxListed: number) =>
+  apiFetch<ChatbotSettings>("/chatbot/settings", { method: "PATCH", body: JSON.stringify({ max_listed: maxListed }) });
+
 // ── Inventory photos and videos ─────────────────────────────────────────────
 
 export type MediaOwner = { project_id: string } | { unit_id: string };
