@@ -341,7 +341,7 @@ function LeadsDirectory() {
                         )}
                       </td>
                       <td className="hidden pr-3 lg:table-cell">
-                        <p className="truncate">{lead.project?.name ?? "—"}</p>
+                        <p className="truncate">{lead.project?.name ?? (lead.area || "—")}</p>
                         <p className={`${subTextClass} line-clamp-2 whitespace-normal`}>
                           {interestLine || "—"}
                         </p>

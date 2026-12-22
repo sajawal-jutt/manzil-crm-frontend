@@ -107,11 +107,13 @@ export default function SharedUnitPage() {
       {data.company && (
         <header className="border-b border-border bg-white/70">
           <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
-            {data.company.logo_url && (
+            {/* A logo usually carries the company's name already, so the name shows only without one. */}
+            {data.company.logo_url ? (
               // eslint-disable-next-line @next/next/no-img-element -- company logo served by the API
-              <img src={apiAssetUrl(data.company.logo_url)} alt="" className="h-8 w-auto" />
+              <img src={apiAssetUrl(data.company.logo_url)} alt={data.company.name} className="h-8 w-auto" />
+            ) : (
+              <p className="text-sm font-bold text-ink">{data.company.name}</p>
             )}
-            <p className="text-sm font-bold text-ink">{data.company.name}</p>
           </div>
         </header>
       )}
