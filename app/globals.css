@@ -95,6 +95,13 @@ select:focus-visible {
   border-radius: 2px;
 }
 
+/* Filter-bar fields have no border, so a full ring reads as a stray box: underline them instead. */
+.filter-control:focus-visible {
+  outline: none;
+  border-radius: 0;
+  box-shadow: 0 2px 0 0 var(--primary);
+}
+
 ::selection {
   background: var(--nav-active);
   color: var(--nav-active-fg);

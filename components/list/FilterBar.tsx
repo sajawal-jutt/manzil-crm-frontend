@@ -17,7 +17,7 @@ import { getRequestsInFlight, subscribeRequestsInFlight } from "@/lib/api";
 import { Listbox, type ListboxOption } from "@/components/ui/Listbox";
 
 // The vertical padding and matching negative margin grow the hit area without moving the layout.
-const controlClass = "-my-2 min-w-0 bg-transparent py-2 text-xs leading-[1.4] focus:outline-none";
+const controlClass = "filter-control -my-2 min-w-0 bg-transparent py-2 text-xs leading-[1.4] focus:outline-none";
 
 const AutoSearchContext = createContext<{ requestSearch: () => void; showProgress: () => void } | null>(null);
 
