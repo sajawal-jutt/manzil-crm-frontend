@@ -363,7 +363,7 @@ export default function StaffPage() {
                           {member.first_name} {member.last_name}
                         </p>
                         <p className={subTextClass}>
-                          E.ID: {member.id} · {member.designation ?? roles.find((role) => role.id === member.role_id)?.name ?? "—"}
+                          E.ID: {member.employee_no ?? member.id} · {member.designation ?? roles.find((role) => role.id === member.role_id)?.name ?? "—"}
                         </p>
                       </td>
                       <td className="hidden truncate pr-3 lg:table-cell">{member.department ?? "—"}</td>

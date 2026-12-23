@@ -428,7 +428,7 @@ export default function TeamsPage() {
                       {member.first_name} {member.last_name}
                     </p>
                     <p className={subTextClass}>
-                      E.ID: {member.id}{member.designation ? ` · ${member.designation}` : ""}
+                      E.ID: {member.employee_no ?? member.id}{member.designation ? ` · ${member.designation}` : ""}
                     </p>
                     <p className="mt-[5px] text-[11px]">
                       Allocated {member.allocated_leads.toLocaleString()} · Direct{" "}
