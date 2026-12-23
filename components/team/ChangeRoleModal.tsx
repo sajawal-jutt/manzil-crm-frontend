@@ -65,7 +65,7 @@ export function ChangeRoleModal({
               {member.first_name} {member.last_name}
             </p>
             <p className="text-xs text-muted">
-              E.ID: {member.id} · {member.email}
+              E.ID: {member.employee_no ?? member.id} · {member.email}
             </p>
           </div>
 

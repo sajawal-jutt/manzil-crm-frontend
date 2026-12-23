@@ -679,6 +679,8 @@ export const getAgents = () => apiFetch<Agent[]>("/auth/agents");
 
 export type TeamMember = {
   id: number;
+  /** The E.ID shown to staff, counted from 1 in each company. */
+  employee_no: number | null;
   first_name: string;
   last_name: string;
   email: string;
