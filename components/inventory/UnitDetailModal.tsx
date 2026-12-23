@@ -24,18 +24,24 @@ function Fact({ label, value }: { label: string; value: string }) {
 }
 
 export function UnitDetailModal({ unit, canManage, onClose, onEdit, onDelete }: UnitDetailModalProps) {
-  const [media, setMedia] = useState<MediaItem[] | null>(null);
+  const [media, setMedia] = useState<(MediaItem & { fromProject: boolean })[] | null>(null);
   const [mediaError, setMediaError] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    getMedia({ unit_id: unit.id })
-      .then((items) => !cancelled && setMedia(items))
+    Promise.all([getMedia({ unit_id: unit.id }), unit.project_id ? getMedia({ project_id: unit.project_id }) : []])
+      .then(([own, project]) => {
+        if (cancelled) return;
+        setMedia([
+          ...own.map((item) => ({ ...item, fromProject: false })),
+          ...project.map((item) => ({ ...item, fromProject: true })),
+        ]);
+      })
       .catch(() => !cancelled && setMediaError(true));
     return () => {
       cancelled = true;
     };
-  }, [unit.id]);
+  }, [unit.id, unit.project_id]);
 
   const status = UNIT_STATUSES.find((entry) => entry.id === unit.status);
   const statusLabel =
@@ -138,6 +144,9 @@ export function UnitDetailModal({ unit, canManage, onClose, onEdit, onDelete }: 
                         <video src={item.url} muted preload="metadata" className="size-full object-cover" />
                         <span className="absolute bottom-1.5 left-1.5 rounded-md bg-ink/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Video</span>
                       </>
+                    )}
+                    {item.fromProject && (
+                      <span className="absolute right-1.5 top-1.5 rounded-md bg-ink/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Project</span>
                     )}
                   </a>
                 ))}
