@@ -16,6 +16,7 @@ import {
   headCellClass,
   headRowClass,
   rowClass,
+  subTextBaseClass,
   subTextClass,
   tableClass,
 } from "@/components/list/tableStyles";
@@ -351,7 +352,7 @@ export default function SalesDisputesPage() {
                               ? formatDay(`${dispute.resolution_due}T00:00:00`)
                               : "—"}
                         </p>
-                        <p className={`${subTextClass} ${note.endsWith("overdue") ? "text-hot" : ""}`}>{note}</p>
+                        <p className={`${subTextBaseClass} ${note.endsWith("overdue") ? "text-hot" : "text-muted"}`}>{note}</p>
                       </td>
                       <td>
                         <RowMenu

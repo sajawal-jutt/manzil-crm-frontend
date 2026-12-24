@@ -15,6 +15,7 @@ import {
   headCellClass,
   headRowClass,
   rowClass,
+  subTextBaseClass,
   subTextClass,
   tableClass,
 } from "@/components/list/tableStyles";
@@ -331,7 +332,7 @@ export default function TodosPage({
                       </td>
                       <td className="pr-3">
                         <p className="line-clamp-2">{todo.text}</p>
-                        <p className={`${subTextClass} ${todo.overdue ? "text-hot" : ""}`}>
+                        <p className={`${subTextBaseClass} ${todo.overdue ? "text-hot" : "text-muted"}`}>
                           ▣&nbsp; {formatDay(`${todo.due_date}T00:00:00`)} {formatClock(todo.due_time)}
                         </p>
                       </td>
