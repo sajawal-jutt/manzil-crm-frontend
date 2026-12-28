@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState, type ReactNode, type SubmitEvent } from "react";
+import { useEffect, useMemo, useState, type ReactNode, type SubmitEvent } from "react";
 import { Select, type SelectOption } from "@/components/ui/Select";
 import {
   getPartnerProjects,
   getUnits,
   getWeekLoad,
   logTask,
+  uploadMeetingPhoto,
   type FollowUp,
   type Lead,
   type LeadTemperature,
@@ -25,6 +26,7 @@ import {
   TERMINAL_NEXT_TASKS,
 } from "@/lib/tasks";
 import { PaymentError } from "@/components/leads/PaymentError";
+import { useCan } from "@/lib/session";
 
 const inputClass =
   "w-full rounded-xl border border-border bg-white px-4 py-2 text-sm text-ink placeholder:text-placeholder focus:outline-none";
@@ -78,6 +80,37 @@ function Field({
   );
 }
 
+/** Logging one of these needs a photo, which a manager approves before the meeting counts. */
+const PHOTO_TASKS = ["meeting", "site_visit"];
+const PHOTO_ACCEPT = "image/jpeg,image/png,image/webp";
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+
+function MeetingPhotoField({ photo, onChange }: { photo: File | null; onChange: (file: File | null) => void }) {
+  const preview = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo]);
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview);
+  }, [preview]);
+
+  return (
+    <div className="flex items-center gap-3">
+      {preview && (
+        // eslint-disable-next-line @next/next/no-img-element -- a local preview of the chosen file
+        <img src={preview} alt="Meeting photo preview" className="size-10 shrink-0 rounded-lg border border-border object-cover" />
+      )}
+      <label className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-white px-4 py-2 text-sm text-ink transition-colors hover:bg-dash-bg">
+        <span className="truncate">{photo ? photo.name : "+ Add photo"}</span>
+        {photo && <span className="shrink-0 text-xs text-muted">Change</span>}
+        <input
+          type="file"
+          accept={PHOTO_ACCEPT}
+          className="sr-only"
+          onChange={(e) => onChange(e.target.files?.[0] ?? null)}
+        />
+      </label>
+    </div>
+  );
+}
+
 function SectionTitle({ children }: { children: ReactNode }) {
   return (
     <h3 className="border-b border-border pb-2 text-xs font-bold uppercase tracking-[1px] text-muted">
@@ -125,6 +158,8 @@ export function TaskForm({
   const [projects, setProjects] = useState<SelectOption[]>([]);
   const [weekLoad, setWeekLoad] = useState<Record<string, number>>({});
 
+  const [photo, setPhoto] = useState<File | null>(null);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -154,6 +189,8 @@ export function TaskForm({
   }, [projectId]);
 
   const isPaymentTask = taskType in PAYMENT_TASKS;
+  const needsPhoto = PHOTO_TASKS.includes(taskType);
+  const approvesOwnMeetings = useCan("approvals.decide");
   // Only units still on the market, plus any this lead already holds.
   const unitOptions: SelectOption[] = projectId
     ? units
@@ -182,11 +219,15 @@ export function TaskForm({
     if (isPaymentTask && subTask === "received" && !unitId) {
       return setError("Select the unit this payment is for.");
     }
+    if (needsPhoto && !photo) return setError("Add a photo of the meeting.");
+    if (needsPhoto && photo && photo.size > MAX_PHOTO_BYTES) return setError("The photo is too large — the limit is 10 MB.");
     setError(null);
     setIsSubmitting(true);
     try {
+      const meetingPhotoKey = needsPhoto && photo ? await uploadMeetingPhoto(photo) : undefined;
       await logTask({
         lead_id: lead.id,
+        meeting_photo_key: meetingPhotoKey,
         task_type: taskType,
         sub_task: subTask,
         completed_date: completedDate,
@@ -226,7 +267,7 @@ export function TaskForm({
           </Field>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className={`grid grid-cols-1 gap-4 ${needsPhoto ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
           <Field label="Completion date" htmlFor="task-completed-date" required>
             <input
               id="task-completed-date"
@@ -248,17 +289,19 @@ export function TaskForm({
               className={inputClass}
             />
           </Field>
-          <Field label="Attachments">
-            {/* Placeholder until file storage is wired up — nothing is uploaded yet. */}
-            <div
-              aria-disabled="true"
-              className="flex cursor-not-allowed items-center justify-between rounded-xl border border-dashed border-border bg-white px-4 py-2 text-sm text-placeholder"
-            >
-              + Select file
-              <span className="text-[11px] uppercase tracking-[0.45px]">Coming soon</span>
-            </div>
-          </Field>
+          {needsPhoto && (
+            <Field label="Meeting photo" required>
+              <MeetingPhotoField photo={photo} onChange={setPhoto} />
+            </Field>
+          )}
         </div>
+        {needsPhoto && (
+          <p className="-mt-2 text-xs text-muted">
+            {approvesOwnMeetings
+              ? "You can approve meetings, so this one counts on the dashboard straight away."
+              : "A manager approves the photo before this meeting counts on the dashboard."}
+          </p>
+        )}
 
         <Field label="Comment" htmlFor="task-comment" required>
           <textarea

@@ -6,10 +6,13 @@ export const APPROVAL_TYPES = [
   { id: "lead_transfer", name: "Lead transfer", short: "transfer" },
   { id: "inventory_approval", name: "Inventory approval", short: "inventory" },
   { id: "payment_verification", name: "Payment verification", short: "payment" },
+  { id: "meeting_verification", name: "Meeting verification", short: "meeting" },
 ];
 
-/** Requests staff raise by hand; inventory approvals come from adding a unit. */
-export const REQUESTABLE_TYPES = APPROVAL_TYPES.filter((type) => type.id !== "inventory_approval");
+/** Requests staff raise by hand; the others come from adding a unit or logging a meeting. */
+export const REQUESTABLE_TYPES = APPROVAL_TYPES.filter(
+  (type) => type.id !== "inventory_approval" && type.id !== "meeting_verification",
+);
 
 export function approvalTypeLabel(type: string) {
   return APPROVAL_TYPES.find((entry) => entry.id === type)?.name ?? type;

@@ -5,6 +5,7 @@ import { Select, type SelectOption } from "@/components/ui/Select";
 import { LeadPicker } from "@/components/ui/LeadPicker";
 import { createApproval, decideApproval, getAgents, resubmitApproval, type Approval, type ApprovalDecision } from "@/lib/api";
 import { REQUESTABLE_TYPES, approvalCode, approvalSubject, approvalTypeLabel } from "@/lib/approvals";
+import { optionLabel } from "@/lib/tasks";
 import { formatClock, formatDay } from "@/lib/time";
 
 const inputClass =
@@ -234,6 +235,15 @@ export function ReviewApprovalModal({
     ["Request", `${approvalCode(approval)} · ${approvalTypeLabel(approval.type)}`],
     ["About", approvalSubject(approval).detail],
     ["Project", approvalSubject(approval).title],
+    ...(approval.follow_up
+      ? [
+          [
+            "Logged",
+            `${optionLabel(approval.follow_up.task_type ?? "")}${approval.follow_up.sub_task ? ` (${optionLabel(approval.follow_up.sub_task)})` : ""} · ${formatDay(`${approval.follow_up.done_on}T00:00:00`)} ${formatClock(approval.follow_up.done_at)}`,
+          ],
+          ["Comment", approval.follow_up.comment || "—"],
+        ]
+      : []),
     ...(approval.payment
       ? [["Payment", `PAY-${String(approval.payment.payment_no).padStart(4, "0")} · ${approval.payment.method ?? "—"}${approval.payment.reference ? ` · ${approval.payment.reference}` : ""}`]]
       : []),
@@ -256,6 +266,16 @@ export function ReviewApprovalModal({
     <ModalShell title="Review request" onClose={onClose}>
       <div className="flex flex-col gap-5 px-4 py-5 sm:px-6">
         <p className="text-sm text-ink">{approval.summary}</p>
+        {approval.follow_up?.photo_url && (
+          <a href={approval.follow_up.photo_url} target="_blank" rel="noreferrer" className="block" title="Open the full photo">
+            {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URLs, not optimisable assets */}
+            <img
+              src={approval.follow_up.photo_url}
+              alt="Photo of the meeting"
+              className="max-h-72 w-full rounded-xl border border-border bg-white object-contain"
+            />
+          </a>
+        )}
         <dl className="flex flex-col gap-2 text-sm">
           {details.map(([label, value]) => (
             <div key={label} className="flex gap-2">

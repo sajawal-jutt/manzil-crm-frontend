@@ -1237,6 +1237,16 @@ export type Approval = {
   lead: { id: string; lead_no: number; client_name: string; project: TaxonomyRef | null } | null;
   /** The payment a payment verification would confirm. */
   payment: { id: string; payment_no: number; payment_type: string; amount: number; method: string | null; reference: string | null } | null;
+  /** The logged meeting or site visit a meeting verification asks to confirm from its photo. */
+  follow_up: {
+    id: string;
+    task_type: string | null;
+    sub_task: string | null;
+    comment: string;
+    done_on: string;
+    done_at: string;
+    photo_url: string | null;
+  } | null;
   /** The unit an inventory approval would put on sale. */
   unit: { id: string; unit_number: string; inventory_type: string; project: TaxonomyRef | null } | null;
   /** Who a lead transfer hands the lead to. */
@@ -1536,6 +1546,12 @@ export type FollowUp = {
   due_time: string;
   completed: boolean;
   completed_at: string | null;
+  /** Unknown until calls are recorded. */
+  call_duration_sec: number | null;
+  /** For a logged meeting or site visit: where its photo's approval stands. */
+  meeting_status: "pending" | "approved" | "rejected" | "returned" | null;
+  /** A short-lived link to the meeting photo. Only a lead's own task list has it. */
+  meeting_photo_url?: string | null;
   overdue: boolean;
   /** Done and late win over the stored status. */
   status: TaskStatus;
@@ -1657,6 +1673,8 @@ export const createFollowUp = (dto: CreateFollowUpInput) =>
 
 export type LogTaskInput = {
   lead_id: string;
+  /** From uploadMeetingPhoto; needed for a meeting or site visit. */
+  meeting_photo_key?: string;
   task_type: string;
   sub_task: string;
   completed_date: string;
@@ -1673,6 +1691,20 @@ export type LogTaskInput = {
   stage?: string;
   payment?: StagePayment;
 };
+
+/** Sends the meeting photo straight to storage and returns the key to log the task with. */
+export async function uploadMeetingPhoto(file: File): Promise<string> {
+  const { key, upload } = await apiFetch<{ key: string; upload: ImportUpload }>("/follow-ups/meeting-photos", {
+    method: "POST",
+    body: JSON.stringify({ mime: file.type, size_bytes: file.size }),
+  });
+  const form = new FormData();
+  for (const [name, value] of Object.entries(upload.fields)) form.append(name, value);
+  form.append("file", file);
+  const res = await fetch(upload.url, { method: "POST", body: form });
+  if (!res.ok) throw new Error("The meeting photo couldn't be uploaded. Please try again.");
+  return key;
+}
 
 /** Records the task just done, schedules the next one and updates the lead in one request. */
 export const logTask = (dto: LogTaskInput) =>
@@ -2036,7 +2068,9 @@ export async function createSupportTicket(input: SupportTicketInput, attachments
 
 /** Tasks counted once per lead (`unique`) and the extra ones on the same lead (`repeat`). */
 export type FunnelStep = { unique: number; repeat: number };
-export type Funnel = { total: FunnelStep; connected: FunnelStep; qualified: FunnelStep };
+export type CallFunnel = { total: FunnelStep; attempt: FunnelStep; non_qualified: FunnelStep; qualified: FunnelStep };
+export type MeetingFunnel = { total: FunnelStep; approved: FunnelStep; qualified: FunnelStep };
+export type Funnel = Record<string, FunnelStep>;
 
 export type PendingPayment = {
   id: string;
@@ -2063,8 +2097,8 @@ export type Performance = {
   /** Month to date, up to `date`. `unit_target` is 0 when no target is set. */
   cards: { tokens: number; pdp: number; closed_won: number; achieved_revenue: number; unit_target: number };
   tasks: Record<"today" | "overdue" | "upcoming", { task_type: string; count: number }[]>;
-  calls: Funnel;
-  meetings: Funnel;
+  calls: CallFunnel;
+  meetings: MeetingFunnel;
   /** One entry per hour of `date`, 0–23. */
   activity: { hour: number; uqc: number; calls: number; umet: number }[];
   payments: {
