@@ -15,6 +15,13 @@ const OUTCOME_STYLES: Record<string, string> = {
   followed_up: "bg-stage-inquiry/10 text-stage-inquiry",
 };
 
+const MEETING_BADGES: Record<string, { label: string; className: string }> = {
+  pending: { label: "Pending approval", className: "bg-warm/15 text-warm-ink" },
+  approved: { label: "Approved", className: "bg-stage-sold/10 text-stage-sold" },
+  rejected: { label: "Rejected", className: "bg-hot/10 text-hot" },
+  returned: { label: "Returned", className: "bg-badge-neutral text-muted" },
+};
+
 function dotClass(type: string | null) {
   if (!type) return "bg-muted";
   if (type in PAYMENT_TASKS) return "bg-stage-booked";
@@ -89,7 +96,7 @@ export function LeadTimeline({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 2xl:grid-cols-4">
         <Stat label="Tasks done" value={done.length} />
         <Stat label="Calls" value={calls} />
         <Stat label="Meetings" value={meetings} />
@@ -160,8 +167,31 @@ export function LeadTimeline({
                       {optionLabel(task.sub_task)}
                     </span>
                   )}
+                  {task.meeting_status && MEETING_BADGES[task.meeting_status] && (
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${MEETING_BADGES[task.meeting_status].className}`}
+                    >
+                      {MEETING_BADGES[task.meeting_status].label}
+                    </span>
+                  )}
                 </div>
                 {task.text && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-ink">{task.text}</p>}
+                {task.meeting_photo_url && (
+                  <a
+                    href={task.meeting_photo_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Open the meeting photo"
+                    className="mt-2 block w-fit"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URLs, not optimisable assets */}
+                    <img
+                      src={task.meeting_photo_url}
+                      alt="Meeting photo"
+                      className="h-20 w-28 rounded-lg border border-border object-cover"
+                    />
+                  </a>
+                )}
                 <p className="mt-1 text-xs text-muted">
                   {formatAt(at(task))}
                   {byLine(task) && ` · ${byLine(task)}`}

@@ -20,22 +20,26 @@ const TASK_TABS: { id: TaskTab; label: string }[] = [
   { id: "upcoming", label: "Upcoming" },
 ];
 
-const FUNNELS: Record<FunnelTab, { label: string; total: string; steps: [keyof Funnel, string][] }> = {
+// Call steps go by how long the call lasted, so they read 0 until calls are recorded.
+const FUNNELS: Record<FunnelTab, { label: string; total: string; note: string; steps: [string, string][] }> = {
   calls: {
     label: "Calls",
     total: "Total Qualified Calls",
+    note: "Attempt: under 30s · Non qualified: 30–60s · Qualified: over 1 min. Counted once calls are recorded.",
     steps: [
-      ["total", "Dialed"],
-      ["connected", "Connected"],
+      ["total", "Total"],
+      ["attempt", "Attempt"],
+      ["non_qualified", "Non qualified"],
       ["qualified", "Qualified"],
     ],
   },
   meetings: {
     label: "Meetings",
     total: "Total Qualified Meetings",
+    note: "A meeting or site visit counts once a manager approves its photo.",
     steps: [
       ["total", "Held"],
-      ["connected", "Attended"],
+      ["approved", "Approved"],
       ["qualified", "Qualified"],
     ],
   },
@@ -173,7 +177,7 @@ function Tabs<T extends string>({
   );
 }
 
-function FunnelChart({ funnel, labels }: { funnel: Funnel; labels: [keyof Funnel, string][] }) {
+function FunnelChart({ funnel, labels }: { funnel: Funnel; labels: [string, string][] }) {
   const peak = Math.max(...labels.map(([key]) => funnel[key].unique + funnel[key].repeat), 1);
   // Round the axis up to a step that gives about seven gridlines.
   const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000].find((size) => peak / size <= 7) ?? 2000;
@@ -218,7 +222,9 @@ function FunnelChart({ funnel, labels }: { funnel: Funnel; labels: [keyof Funnel
       </div>
       <div className="ml-6 mt-2 flex justify-around text-[11px] leading-[1.4] text-muted">
         {labels.map(([key, label]) => (
-          <span key={key}>{label}</span>
+          <span key={key} className="flex-1 text-center">
+            {label}
+          </span>
         ))}
       </div>
       <div className="mt-2 flex justify-center gap-10 text-[11px] leading-[1.4] text-muted">
@@ -389,6 +395,7 @@ export default function DashboardPage() {
               <p className="mt-1 text-base font-bold text-ink">{qualified ? qualified.unique + qualified.repeat : "—"}</p>
             </div>
             {data ? <FunnelChart funnel={data[funnelTab]} labels={funnel.steps} /> : <Skeleton className="h-60 w-full" />}
+            <p className="text-[11px] leading-[1.4] text-muted">{funnel.note}</p>
           </section>
 
           <section className={`${cardClass} flex flex-col gap-5 p-5`}>
@@ -398,11 +405,11 @@ export default function DashboardPage() {
                 <thead className="sticky top-0 border-b border-border bg-white text-xs text-muted">
                   <tr className="h-9">
                     <th scope="col" className="pl-5 font-medium">Time</th>
-                    <th scope="col" className="font-medium" title="Unique qualified calls">
+                    <th scope="col" className="font-medium" title="Unique qualified calls: over 1 minute">
                       UQC
                     </th>
                     <th scope="col" className="font-medium">Calls</th>
-                    <th scope="col" className="font-medium" title="Unique meetings">
+                    <th scope="col" className="font-medium" title="Unique meetings with an approved photo">
                       U.Met
                     </th>
                   </tr>
