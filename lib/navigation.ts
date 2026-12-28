@@ -25,7 +25,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Projects & Inventory",
     items: [
       { label: "Projects", icon: "projects", href: "/projects" },
-      { label: "Direct Inventory", icon: "inventory", href: "/inventory" },
+      { label: "Resale Inventory", icon: "inventory", href: "/inventory" },
       { label: "Partner Inventory", icon: "inventory", href: "/partner-inventory" },
       { label: "Locations", icon: "locations", href: "/locations" },
     ],

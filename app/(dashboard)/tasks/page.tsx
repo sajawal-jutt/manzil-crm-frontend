@@ -8,6 +8,7 @@ import { ViewTransition } from "react";
 import { PlusIcon } from "@/components/icons/DashboardIcons";
 import { FilterBar, FilterDate, FilterField, FilterInput, FilterSelect } from "@/components/list/FilterBar";
 import { StagePill } from "@/components/leads/StagePill";
+import { useLeadPopup } from "@/components/leads/useLeadPopup";
 import { RowMenu } from "@/components/list/RowMenu";
 import { StatusBadge, type StatusTone } from "@/components/list/StatusBadge";
 import { FavouritesButton, SortButton, StatusTabs } from "@/components/list/StatusTabs";
@@ -157,6 +158,8 @@ function TasksList({ linkedSearch }: { linkedSearch: string }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const leadPopup = useLeadPopup(() => void load());
 
   async function run(action: Promise<unknown>) {
     try {
@@ -311,6 +314,9 @@ function TasksList({ linkedSearch }: { linkedSearch: string }) {
         </StatusTabs>
 
         {error && <p className="mx-4 mt-4 rounded-[4px] bg-hot/10 px-4 py-3 text-xs text-hot sm:mx-8">{error}</p>}
+        {leadPopup.error && (
+          <p className="mx-4 mt-4 rounded-[4px] bg-hot/10 px-4 py-3 text-xs text-hot sm:mx-8">{leadPopup.error}</p>
+        )}
 
         <div className="px-4 sm:px-8">
           <table className={tableClass}>
@@ -352,7 +358,12 @@ function TasksList({ linkedSearch }: { linkedSearch: string }) {
                   const status = STATUSES[task.status];
                   const agent = task.lead.assigned_to;
                   return (
-                    <tr key={task.id} className={`${rowClass} !h-[74px]`}>
+                    <tr
+                      key={task.id}
+                      onClick={() => void leadPopup.openLead(task.lead.id)}
+                      title="Open lead"
+                      className={`${rowClass} !h-[74px] cursor-pointer ${leadPopup.openingId === task.lead.id ? "opacity-60" : ""}`}
+                    >
                       <td className="pr-3">
                         <p>{taskId(task)}</p>
                         <p className={subTextClass}>{task.task_type ? taskLabel(task) : "Follow-up"}</p>
@@ -379,10 +390,11 @@ function TasksList({ linkedSearch }: { linkedSearch: string }) {
                       <td className="pr-3">
                         <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
                       </td>
-                      <td>
+                      <td onClick={(e) => e.stopPropagation()}>
                         <RowMenu
                           label={`More actions for ${taskId(task)}`}
                           items={[
+                            { label: "Open lead", onClick: () => void leadPopup.openLead(task.lead.id) },
                             ...(task.completed
                               ? [{ label: "Reopen task", onClick: () => void run(setTaskStatus(task.id, "open")) }]
                               : [
@@ -426,6 +438,7 @@ function TasksList({ linkedSearch }: { linkedSearch: string }) {
       </div>
 
       {isNewTaskOpen && <NewTaskModal onClose={() => setIsNewTaskOpen(false)} onCreated={() => void load()} />}
+      {leadPopup.popup}
     </ViewTransition>
   );
 }

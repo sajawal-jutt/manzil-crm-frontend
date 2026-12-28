@@ -49,7 +49,7 @@ const COLUMN_COUNT = 10;
 const headerActionClass =
   "flex h-8 shrink-0 items-center gap-1.5 rounded-[4px] border border-border bg-white px-3 text-xs text-primary transition-colors hover:bg-sidebar disabled:cursor-not-allowed disabled:opacity-50";
 
-const TITLES: Record<InventoryType, string> = { direct: "Direct inventory", partner: "Sales partner inventory" };
+const TITLES: Record<InventoryType, string> = { direct: "Resale inventory", partner: "Sales partner inventory" };
 
 /** The units of one inventory. The direct and sales partner pages differ only in which they list. */
 export function InventoryList({ inventoryType }: { inventoryType: InventoryType }) {

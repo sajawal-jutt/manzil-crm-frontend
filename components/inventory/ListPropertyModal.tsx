@@ -8,7 +8,7 @@ import { createUnitFromLead, getCategories, getPartnerProjects, getUnits, type L
 import { startMediaUpload } from "@/lib/media-uploads";
 import { useCan } from "@/lib/session";
 
-/** The unit form for a client who wants to sell: their property joins Direct inventory, linked to their lead. */
+/** The unit form for a client who wants to sell: their property joins Resale inventory, linked to their lead. */
 export function ListPropertyModal({
   lead,
   onClose,

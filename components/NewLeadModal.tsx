@@ -388,7 +388,11 @@ export function NewLeadModal({ isOpen, onClose, initialCustomer }: NewLeadModalP
             </div>
           </div>
 
-          {canAssign ? (
+          {customer?.assigned_to ? (
+            <p className="text-xs text-muted">
+              This lead goes to {customer.assigned_to.first_name} {customer.assigned_to.last_name}, who owns this client.
+            </p>
+          ) : canAssign ? (
             <div className="flex flex-col gap-1.5">
               <label htmlFor="assign-to" className="text-sm text-muted">
                 Assign to
