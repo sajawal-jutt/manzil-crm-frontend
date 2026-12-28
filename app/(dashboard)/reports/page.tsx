@@ -12,6 +12,7 @@ import { headCellClass, headRowClass, rowClass, subTextClass, tableClass } from 
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SpanCell } from "@/components/list/SpanCell";
+import { ReportViewModal } from "@/components/reports/ReportViewModal";
 import {
   generateReport,
   getAgents,
@@ -35,6 +36,7 @@ import { formatClock, formatDay } from "@/lib/time";
 
 type Tab = ReportCategory | "all";
 type Filters = { from: string; to: string; category: string; region: string; projectId: string; staffId: string };
+type ReportData = Awaited<ReturnType<typeof generateReport>>;
 
 const CATEGORIES: { id: ReportCategory; label: string }[] = [
   { id: "sales", label: "Sales" },
@@ -200,6 +202,7 @@ export default function ReportsPage() {
   const [regions, setRegions] = useState<string[]>([]);
   const [staff, setStaff] = useState<{ id: string; name: string }[]>([]);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<{ report: Report; data: ReportData } | null>(null);
   const [isTargetsOpen, setIsTargetsOpen] = useState(false);
 
   const loadReports = useCallback(() => {
@@ -232,21 +235,25 @@ export default function ReportsPage() {
       .catch(() => setTargets([]));
   }, [targetPeriod]);
 
-  async function download(report: Report) {
+  function saveCsv(report: Report, data: ReportData) {
+    downloadCsv(`${report.key.replace(/_/g, "-")}-${filters.from}-to-${filters.to}.csv`, [
+      data.columns,
+      ...data.rows.map((row) => row.map((cell) => (cell == null ? "" : String(cell)))),
+    ]);
+  }
+
+  async function run(report: Report, then: (data: ReportData) => void) {
     setBusyKey(report.key);
     setError(null);
     try {
-      const res = await generateReport(report.key, {
+      const data = await generateReport(report.key, {
         from: filters.from,
         to: filters.to,
         project_id: filters.projectId || undefined,
         region: filters.region || undefined,
         staff_id: filters.staffId ? Number(filters.staffId) : undefined,
       });
-      downloadCsv(`${report.key.replace(/_/g, "-")}-${filters.from}-to-${filters.to}.csv`, [
-        res.columns,
-        ...res.rows.map((row) => row.map((cell) => (cell == null ? "" : String(cell)))),
-      ]);
+      then(data);
       loadReports();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't generate that report.");
@@ -254,6 +261,9 @@ export default function ReportsPage() {
       setBusyKey(null);
     }
   }
+
+  const download = (report: Report) => run(report, (data) => saveCsv(report, data));
+  const view = (report: Report) => run(report, (data) => setViewing({ report, data }));
 
   function exportSummary() {
     downloadCsv(`reports-summary-${filters.from}-to-${filters.to}.csv`, [
@@ -487,7 +497,7 @@ export default function ReportsPage() {
                 <th scope="col" className={`${headCellClass} hidden w-[16%] sm:table-cell`}>Period</th>
                 <th scope="col" className={`${headCellClass} hidden w-[18%] lg:table-cell`}>Last generated</th>
                 <th scope="col" className={`${headCellClass} hidden w-[8%] lg:table-cell`}>Format</th>
-                <th scope="col" className={`${headCellClass} w-[110px] lg:w-[11%]`}>Download</th>
+                <th scope="col" className={`${headCellClass} w-[150px] lg:w-[15%]`}>Open</th>
                 <th scope="col" className={`${headCellClass} w-[40px] text-[11px] lg:w-[4%]`}><span className="sr-only lg:not-sr-only">Actions</span></th>
               </tr>
             </thead>
@@ -526,19 +536,36 @@ export default function ReportsPage() {
                   </td>
                   <td className="hidden pr-3 lg:table-cell">{report.format}</td>
                   <td className="pr-3">
-                    <button
-                      type="button"
-                      onClick={() => void download(report)}
-                      disabled={busyKey !== null}
-                      className="hover:underline disabled:opacity-60"
-                    >
-                      {busyKey === report.key ? "Preparing…" : "Download ↓"}
-                    </button>
+                    {busyKey === report.key ? (
+                      <span className="text-muted">Preparing…</span>
+                    ) : (
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => void view(report)}
+                          disabled={busyKey !== null}
+                          className="text-primary hover:underline disabled:opacity-60"
+                        >
+                          View
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void download(report)}
+                          disabled={busyKey !== null}
+                          className="hover:underline disabled:opacity-60"
+                        >
+                          Download ↓
+                        </button>
+                      </div>
+                    )}
                   </td>
                   <td>
                     <RowMenu
                       label={`More actions for ${report.name}`}
-                      items={[{ label: `Download ${report.format}`, onClick: () => void download(report) }]}
+                      items={[
+                        { label: "View report", onClick: () => void view(report) },
+                        { label: `Download ${report.format}`, onClick: () => void download(report) },
+                      ]}
                     />
                   </td>
                 </tr>
@@ -559,6 +586,18 @@ export default function ReportsPage() {
           }}
         />
       </div>
+
+      {viewing && (
+        <ReportViewModal
+          name={viewing.report.name}
+          range={rangeLabel(filters.from, filters.to)}
+          columns={viewing.data.columns}
+          rows={viewing.data.rows}
+          isDownloading={false}
+          onDownload={() => saveCsv(viewing.report, viewing.data)}
+          onClose={() => setViewing(null)}
+        />
+      )}
 
       {isTargetsOpen && targets && (
         <TargetsModal
