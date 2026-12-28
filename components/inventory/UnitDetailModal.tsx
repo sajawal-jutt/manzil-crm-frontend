@@ -68,7 +68,7 @@ export function UnitDetailModal({ unit, canManage, onClose, onEdit, onDelete }: 
               Unit {unit.unit_number}
             </h2>
             <p className="mt-1 truncate text-xs text-muted">
-              {unit.project?.name ?? "—"} · {unit.inventory_type === "partner" ? "Partner inventory" : "Direct inventory"}
+              {unit.project?.name ?? "—"} · {unit.inventory_type === "partner" ? "Partner inventory" : "Resale inventory"}
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="shrink-0 text-muted transition-colors hover:text-ink">

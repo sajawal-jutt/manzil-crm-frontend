@@ -24,7 +24,7 @@ export function approvalSubject(approval: Approval) {
   if (approval.unit) {
     return {
       title: approval.unit.project?.name ?? "—",
-      detail: `Unit ${approval.unit.unit_number} · ${approval.unit.inventory_type === "partner" ? "Sales partner" : "Direct"} inventory`,
+      detail: `Unit ${approval.unit.unit_number} · ${approval.unit.inventory_type === "partner" ? "Sales partner" : "Resale"} inventory`,
     };
   }
   const lead = approval.lead;

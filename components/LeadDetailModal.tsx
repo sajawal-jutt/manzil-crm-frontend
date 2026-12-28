@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { DotLottieReact } from "@lottiefiles/dotlottie-react";
 import { Select, type SelectOption } from "@/components/ui/Select";
 import { PhoneIcon, TrashIcon } from "@/components/icons/DashboardIcons";
 import { ListPropertyModal } from "@/components/inventory/ListPropertyModal";
+import { LeadTimeline } from "@/components/leads/LeadTimeline";
+import { StagePill } from "@/components/leads/StagePill";
+import { TaskForm } from "@/components/leads/TaskForm";
 import {
-  createFollowUp,
   deleteLead,
   getAgents,
+  getSessionUser,
   getCategories,
   getInterests,
   getLead,
@@ -22,12 +24,10 @@ import {
   type Lead,
   type LeadTemperature,
 } from "@/lib/api";
-import { needsPayment, pickableLeadStages } from "@/lib/leads";
+import { UNIT_STATUSES } from "@/lib/inventory";
 import { formatLakhCrore } from "@/lib/money";
-import { useCan } from "@/lib/session";
-import { StagePaymentFields, emptyStagePayment, toStagePayment, type StagePaymentDraft } from "@/components/leads/StagePayment";
+import { reaches, useCan, useScope } from "@/lib/session";
 import { PaymentError } from "@/components/leads/PaymentError";
-
 
 const TEMP_STYLES: Record<LeadTemperature, string> = {
   HOT: "border-hot text-hot",
@@ -125,9 +125,8 @@ function ChatbotMatches({ leadId, matches }: { leadId: string; matches: NonNulla
   );
 }
 
-function formatDueAt(dueDate: string, dueTime: string) {
-  const date = new Date(`${dueDate}T${dueTime}`);
-  return `${date.toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${dueTime}`;
+function unitStatusLabel(status: string) {
+  return UNIT_STATUSES.find((s) => s.id === status)?.label ?? status;
 }
 
 function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
@@ -141,111 +140,103 @@ function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; 
   );
 }
 
+function PaneTitle({ children }: { children: ReactNode }) {
+  return <h3 className="text-xs font-bold uppercase tracking-[1px] text-muted">{children}</h3>;
+}
+
 type LeadDetailModalProps = {
   lead: Lead | null;
   onClose: () => void;
   onChanged: () => void;
 };
 
+/** Everything about one lead in one place: its details, all the work done on it, and the next task to log. */
 export function LeadDetailModal({ lead, onClose, onChanged }: LeadDetailModalProps) {
   const canAssign = useCan("leads.assign");
-  const canSchedule = useCan("tasks.manage");
   const canDelete = useCan("leads.delete");
+  const editScope = useScope("leads.edit");
   const [currentLead, setCurrentLead] = useState(lead);
 
-  const [draftStage, setDraftStage] = useState(lead?.stage ?? "");
-  const [paymentDraft, setPaymentDraft] = useState<StagePaymentDraft>(() => emptyStagePayment(lead?.stage ?? ""));
   const [draftInterestId, setDraftInterestId] = useState(lead?.interest_id ?? "");
   const [draftCategoryId, setDraftCategoryId] = useState(lead?.category_id ?? "");
-  const [draftTemperature, setDraftTemperature] = useState<LeadTemperature>(lead?.temperature ?? "WARM");
   const [draftAssignedTo, setDraftAssignedTo] = useState(lead?.assigned_to ? String(lead.assigned_to.id) : "");
 
   const [interests, setInterests] = useState<SelectOption[]>([]);
   const [categories, setCategories] = useState<SelectOption[]>([]);
   const [agents, setAgents] = useState<SelectOption[]>([]);
   const [followUps, setFollowUps] = useState<FollowUp[]>([]);
+  const [isLoadingTasks, setIsLoadingTasks] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [isSaved, setIsSaved] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [isListing, setIsListing] = useState(false);
-
-  const [newText, setNewText] = useState("");
-  const [newDate, setNewDate] = useState("");
-  const [newTime, setNewTime] = useState("");
-  const [isAddingFollowUp, setIsAddingFollowUp] = useState(false);
+  // Bumped after each logged task so the form starts fresh from the updated lead.
+  const [formKey, setFormKey] = useState(0);
 
   // Only for leads.assign: these lists feed the edit dropdowns. Names for display come nested
   // on the lead itself, so nobody else fetches them.
   useEffect(() => {
     if (!lead || !canAssign) return;
-    Promise.all([getInterests(), getCategories()])
-      .then(([interestList, categoryList]) => {
+    Promise.all([getInterests(), getCategories(), getAgents()])
+      .then(([interestList, categoryList, agentList]) => {
         setInterests(interestList);
         setCategories(categoryList);
+        setAgents(agentList.map((a) => ({ id: String(a.id), name: `${a.first_name} ${a.last_name}` })));
       })
       .catch(() => {});
   }, [lead, canAssign]);
 
   useEffect(() => {
-    if (!lead || !canAssign) return;
-    getAgents()
-      .then((list) =>
-        setAgents(list.map((a) => ({ id: String(a.id), name: `${a.first_name} ${a.last_name}` }))),
-      )
-      .catch(() => {});
-  }, [lead, canAssign]);
-
-  async function loadFollowUps(leadId: string) {
-    try {
-      setFollowUps(await getFollowUps({ lead_id: leadId }));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load follow-ups.");
-    }
-  }
-
-  useEffect(() => {
     if (!lead) return;
-    const leadId = lead.id;
-    async function load() {
-      await loadFollowUps(leadId);
-    }
-    void load();
+    let cancelled = false;
+    getFollowUps({ lead_id: lead.id })
+      .then((list) => !cancelled && setFollowUps(list))
+      .catch((err) => !cancelled && setError(err instanceof Error ? err.message : "Failed to load tasks."))
+      .finally(() => !cancelled && setIsLoadingTasks(false));
+    return () => {
+      cancelled = true;
+    };
   }, [lead]);
 
   if (!currentLead) return null;
 
-  const paymentNeeded = needsPayment(currentLead.stage, draftStage);
-
+  const canAddTask = reaches(editScope, currentLead.assigned_to?.id, getSessionUser()?.id);
   const isDirty =
-    draftStage !== currentLead.stage ||
     draftInterestId !== (currentLead.interest_id ?? "") ||
     draftCategoryId !== (currentLead.category_id ?? "") ||
-    draftTemperature !== currentLead.temperature ||
     draftAssignedTo !== (currentLead.assigned_to ? String(currentLead.assigned_to.id) : "");
+
+  function adopt(fresh: Lead) {
+    setCurrentLead(fresh);
+    setDraftInterestId(fresh.interest_id ?? "");
+    setDraftCategoryId(fresh.category_id ?? "");
+    setDraftAssignedTo(fresh.assigned_to ? String(fresh.assigned_to.id) : "");
+  }
+
+  async function refresh(leadId: string) {
+    const [fresh, list] = await Promise.all([
+      getLead(leadId).catch(() => null),
+      getFollowUps({ lead_id: leadId }).catch(() => null),
+    ]);
+    if (fresh) adopt(fresh);
+    if (list) setFollowUps(list);
+  }
 
   async function handleSave() {
     if (!currentLead) return;
     setIsSaving(true);
     setError(null);
     try {
-      const fresh = await updateLead(currentLead.id, {
-        stage: draftStage,
-        payment: paymentNeeded ? toStagePayment(paymentDraft) : undefined,
-        interest_id: draftInterestId || undefined,
-        category_id: draftCategoryId || undefined,
-        temperature: draftTemperature,
-        assigned_to_id: draftAssignedTo ? Number(draftAssignedTo) : undefined,
-      });
-      setCurrentLead(fresh);
-      setDraftStage(fresh.stage);
-      setDraftInterestId(fresh.interest_id ?? "");
-      setDraftCategoryId(fresh.category_id ?? "");
-      setDraftTemperature(fresh.temperature);
-      setDraftAssignedTo(fresh.assigned_to ? String(fresh.assigned_to.id) : "");
+      adopt(
+        await updateLead(currentLead.id, {
+          interest_id: draftInterestId || undefined,
+          category_id: draftCategoryId || undefined,
+          assigned_to_id: draftAssignedTo ? Number(draftAssignedTo) : undefined,
+        }),
+      );
       onChanged();
-      setIsSaved(true);
-      setTimeout(onClose, 1600);
+      setNotice("Lead details saved.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save changes.");
     } finally {
@@ -253,48 +244,35 @@ export function LeadDetailModal({ lead, onClose, onChanged }: LeadDetailModalPro
     }
   }
 
+  async function handleTaskSaved() {
+    if (!currentLead) return;
+    onChanged();
+    setNotice("Task saved. It is now at the top of the history.");
+    await refresh(currentLead.id);
+    setFormKey((key) => key + 1);
+  }
+
   async function handleListed() {
     if (!currentLead) return;
     setIsListing(false);
     onChanged();
-    try {
-      const fresh = await getLead(currentLead.id);
-      setCurrentLead(fresh);
-      setDraftStage(fresh.stage);
-    } catch {
-      setDraftStage("listed");
-    }
+    await refresh(currentLead.id);
   }
 
-  async function handleToggleFollowUp(followUp: FollowUp) {
-    setFollowUps((prev) => prev.map((f) => (f.id === followUp.id ? { ...f, completed: !f.completed } : f)));
+  async function handleMarkDone(followUp: FollowUp) {
+    setFollowUps((prev) => prev.map((f) => (f.id === followUp.id ? { ...f, completed: true, overdue: false } : f)));
     try {
-      await setFollowUpCompleted(followUp.id, !followUp.completed);
+      await setFollowUpCompleted(followUp.id, true);
+      onChanged();
     } catch (err) {
-      setFollowUps((prev) => prev.map((f) => (f.id === followUp.id ? { ...f, completed: followUp.completed } : f)));
-      setError(err instanceof Error ? err.message : "Failed to update follow-up.");
-    }
-  }
-
-  async function handleAddFollowUp() {
-    if (!currentLead || !newText || !newDate || !newTime) return;
-    setIsAddingFollowUp(true);
-    setError(null);
-    try {
-      await createFollowUp({ lead_id: currentLead.id, text: newText, due_date: newDate, due_time: newTime });
-      setNewText("");
-      setNewDate("");
-      setNewTime("");
-      await loadFollowUps(currentLead.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add follow-up.");
-    } finally {
-      setIsAddingFollowUp(false);
+      setFollowUps((prev) => prev.map((f) => (f.id === followUp.id ? followUp : f)));
+      setError(err instanceof Error ? err.message : "Failed to update the task.");
     }
   }
 
   async function handleDelete() {
     if (!currentLead) return;
+    if (!window.confirm(`Delete lead #${currentLead.lead_no} for ${currentLead.client_name}?`)) return;
     setIsDeleting(true);
     setError(null);
     try {
@@ -310,51 +288,49 @@ export function LeadDetailModal({ lead, onClose, onChanged }: LeadDetailModalPro
   const assignedName = currentLead.assigned_to
     ? `${currentLead.assigned_to.first_name} ${currentLead.assigned_to.last_name}`
     : "Unassigned";
-  const interestName = currentLead.interest?.name ?? "—";
-  const categoryName = currentLead.category?.name ?? "—";
+  const isOpen = currentLead.stage !== "sold" && currentLead.stage !== "lost";
 
   return (
     <>
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
       <div
-        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-xl bg-sidebar shadow-lg"
-        role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-6xl flex-col overflow-hidden rounded-xl bg-sidebar shadow-lg lg:h-[calc(100dvh-2rem)]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="lead-detail-title"
+        onClick={(e) => e.stopPropagation()}
       >
-        {isSaved ? (
-          <div className="flex flex-col items-center gap-3 px-6 py-10 animate-[fade-in_300ms_ease-out]">
-            <DotLottieReact
-              src="/login/success.lottie"
-              autoplay
-              loop={false}
-              style={{ width: 160, height: 160 }}
-            />
-            <p
-              className="font-serif text-xl font-bold text-ink"
-              style={{ fontVariationSettings: '"SOFT" 0, "WONK" 1' }}
-            >
-              Changes saved
-            </p>
-            <p className="text-sm text-muted">{currentLead.client_name} has been updated.</p>
-          </div>
-        ) : (
-        <>
-        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-border px-4 py-4 sm:px-6">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-4 py-4 sm:px-6">
           <div className="min-w-0">
-            <h2
-              className="truncate font-serif text-2xl font-bold text-ink"
-              style={{ fontVariationSettings: '"SOFT" 0, "WONK" 1' }}
-            >
-              {currentLead.client_name}
-            </h2>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
-              <PhoneIcon className="size-3" />
-              {currentLead.client_number}
+            <div className="flex flex-wrap items-center gap-2">
+              <h2
+                id="lead-detail-title"
+                className="truncate font-serif text-2xl font-bold text-ink"
+                style={{ fontVariationSettings: '"SOFT" 0, "WONK" 1' }}
+              >
+                {currentLead.client_name}
+              </h2>
+              <span className="text-sm text-stage-inquiry">#{currentLead.lead_no}</span>
+              <StagePill stage={currentLead.stage} />
+              <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${TEMP_STYLES[currentLead.temperature]}`}>
+                {currentLead.temperature.charAt(0) + currentLead.temperature.slice(1).toLowerCase()}
+              </span>
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+              <span className="flex items-center gap-1.5">
+                <PhoneIcon className="size-3" />
+                {currentLead.client_number}
+              </span>
               {(currentLead.city || currentLead.area) && (
                 <>
                   <span>·</span>
                   <span>{[currentLead.area, currentLead.city].filter(Boolean).join(", ")}</span>
                 </>
               )}
+              <span>·</span>
+              <span>{assignedName}</span>
+              <span>·</span>
+              <span>Budget {formatBudget(currentLead.budget)}</span>
             </div>
           </div>
           <button
@@ -367,225 +343,145 @@ export function LeadDetailModal({ lead, onClose, onChanged }: LeadDetailModalPro
           </button>
         </div>
 
-        {/* Only the body scrolls, so the name and close button stay reachable on short screens. */}
-        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-5 sm:px-6">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Stage" htmlFor="stage">
-              <Select
-                id="stage"
-                value={draftStage}
-                onChange={(next) => {
-                  setDraftStage(next);
-                  setPaymentDraft(emptyStagePayment(next));
-                }}
-                options={pickableLeadStages(currentLead.stage).map((s) => ({ id: s.id, name: s.label }))}
+        {/* Below lg the two halves stack and scroll together; from lg each scrolls on its own. */}
+        <div
+          className={`flex min-h-0 flex-1 flex-col overflow-y-auto lg:grid lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden ${
+            canAddTask ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "lg:grid-cols-1"
+          }`}
+        >
+          <aside
+            className={`flex flex-col gap-6 bg-dash-bg/40 px-4 py-5 sm:px-6 lg:overflow-y-auto ${
+              canAddTask ? "border-b border-border lg:border-b-0 lg:border-r" : ""
+            }`}
+          >
+            <section className="flex flex-col gap-3">
+              <PaneTitle>Activity on this lead</PaneTitle>
+              <LeadTimeline
+                tasks={followUps}
+                isLoading={isLoadingTasks}
+                onMarkDone={canAddTask ? (task) => void handleMarkDone(task) : undefined}
               />
-            </Field>
-            <Field label="Interest" htmlFor="interest">
-              {canAssign ? (
-                <Select
-                  id="interest"
-                  value={draftInterestId}
-                  onChange={setDraftInterestId}
-                  options={interests}
-                  placeholder="Select interest"
-                />
-              ) : (
-                <p className={inputClass}>{interestName}</p>
-              )}
-            </Field>
-          </div>
-
-          {paymentNeeded && (
-            <section className="flex flex-col gap-3 rounded-xl border border-border bg-white/60 p-4">
-              <p className="text-sm font-bold text-ink">Payment received</p>
-              <p className="-mt-2 text-xs text-muted">Moving to this stage records the payment and sends it for verification.</p>
-              <StagePaymentFields idPrefix="lead-payment" value={paymentDraft} onChange={setPaymentDraft} />
             </section>
-          )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Category" htmlFor="category">
-              {canAssign ? (
-                <Select
-                  id="category"
-                  value={draftCategoryId}
-                  onChange={setDraftCategoryId}
-                  options={categories}
-                  placeholder="Select category"
-                />
-              ) : (
-                <p className={inputClass}>{categoryName}</p>
-              )}
-            </Field>
-            <Field label="Property type" htmlFor="property-type">
-              <p id="property-type" className={inputClass}>
-                {draftCategoryId === (currentLead.category_id ?? "") ? currentLead.property_type ?? "—" : "—"}
-              </p>
-            </Field>
-            <Field label="Project" htmlFor="project">
-              <p id="project" className={inputClass}>{currentLead.project?.name ?? "—"}</p>
-            </Field>
-            <Field label="Assigned to" htmlFor="assigned-to">
-              {canAssign ? (
-                <Select
-                  id="assigned-to"
-                  value={draftAssignedTo}
-                  onChange={setDraftAssignedTo}
-                  options={agents}
-                  placeholder="Unassigned"
-                />
-              ) : (
-                <p className={inputClass}>{assignedName}</p>
-              )}
-            </Field>
-          </div>
-
-          <Field label="Temperature">
-            <div className="grid grid-cols-3 gap-3">
-              {(Object.keys(TEMP_STYLES) as LeadTemperature[]).map((temp) => (
-                <button
-                  key={temp}
-                  type="button"
-                  onClick={() => setDraftTemperature(temp)}
-                  className={`rounded-xl border bg-white py-2 text-sm font-bold capitalize ${
-                    draftTemperature === temp ? TEMP_STYLES[temp] : "border-border text-ink"
-                  }`}
-                >
-                  {temp.charAt(0) + temp.slice(1).toLowerCase()}
-                </button>
-              ))}
-            </div>
-          </Field>
-
-          <div className="flex items-center justify-between border-t border-border pt-4">
-            <p className="text-sm text-muted">Budget</p>
-            <p className="text-base font-bold text-ink">{formatBudget(currentLead.budget)}</p>
-          </div>
-
-          {currentLead.stage !== "sold" && currentLead.stage !== "lost" && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-white/60 px-4 py-3">
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-ink">
-                  {currentLead.stage === "listed" ? "Property listed for sale" : "Client wants to sell?"}
-                </p>
-                <p className="text-xs text-muted">
-                  {currentLead.stage === "listed"
-                    ? "Their property is in Direct inventory. Add another if they have more."
-                    : "Add their property to Direct inventory. This lead then closes as Listed."}
-                </p>
+            <section className="flex flex-col gap-4 border-t border-border pt-5">
+              <PaneTitle>Lead details</PaneTitle>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Interest" htmlFor="interest">
+                  {canAssign ? (
+                    <Select id="interest" value={draftInterestId} onChange={setDraftInterestId} options={interests} placeholder="Select interest" />
+                  ) : (
+                    <p className={inputClass}>{currentLead.interest?.name ?? "—"}</p>
+                  )}
+                </Field>
+                <Field label="Category" htmlFor="category">
+                  {canAssign ? (
+                    <Select id="category" value={draftCategoryId} onChange={setDraftCategoryId} options={categories} placeholder="Select category" />
+                  ) : (
+                    <p className={inputClass}>{currentLead.category?.name ?? "—"}</p>
+                  )}
+                </Field>
+                <Field label="Property type" htmlFor="property-type">
+                  <p id="property-type" className={inputClass}>
+                    {draftCategoryId === (currentLead.category_id ?? "") ? currentLead.property_type ?? "—" : "—"}
+                  </p>
+                </Field>
+                <Field label="Project" htmlFor="project">
+                  <p id="project" className={inputClass}>
+                    {currentLead.project?.name ?? "—"}
+                    {currentLead.unit && (
+                      <span className="text-muted"> · {currentLead.unit.unit_number} ({unitStatusLabel(currentLead.unit.status)})</span>
+                    )}
+                  </p>
+                </Field>
+                <Field label="Assigned to" htmlFor="assigned-to">
+                  {canAssign ? (
+                    <Select id="assigned-to" value={draftAssignedTo} onChange={setDraftAssignedTo} options={agents} placeholder="Unassigned" />
+                  ) : (
+                    <p className={inputClass}>{assignedName}</p>
+                  )}
+                </Field>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsListing(true)}
-                className="shrink-0 rounded-xl border border-border bg-white px-4 py-2 text-sm font-bold text-ink transition-colors hover:bg-dash-bg"
-              >
-                {currentLead.stage === "listed" ? "+ List another" : "List property"}
-              </button>
-            </div>
-          )}
 
-          {currentLead.chatbot_matches && <ChatbotMatches leadId={currentLead.id} matches={currentLead.chatbot_matches} />}
-
-          <div className="flex flex-col gap-3 border-t border-border pt-4">
-            <p className="text-xs font-bold uppercase tracking-[0.6px] text-muted">Follow-ups</p>
-
-            {followUps.length === 0 && <p className="text-sm text-placeholder">No follow-ups yet.</p>}
-
-            <div className="flex max-h-40 flex-col gap-2 overflow-y-auto">
-              {followUps.map((followUp) => (
-                <label key={followUp.id} className="flex items-center gap-3 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={followUp.completed}
-                    onChange={() => handleToggleFollowUp(followUp)}
-                    className="size-4 shrink-0 accent-warm"
-                  />
-                  <span
-                    className={`min-w-0 flex-1 break-words ${
-                      followUp.completed ? "text-muted line-through" : "text-ink"
-                    }`}
-                  >
-                    {followUp.text}
-                  </span>
-                  <span className="shrink-0 text-xs text-muted">
-                    {formatDueAt(followUp.due_date, followUp.due_time)}
-                  </span>
-                </label>
-              ))}
-            </div>
-
-            {canSchedule && (
-              <div className="flex flex-col gap-2">
-                <input
-                  type="text"
-                  value={newText}
-                  onChange={(e) => setNewText(e.target.value)}
-                  placeholder="Add a follow-up..."
-                  className={inputClass}
-                />
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_auto]">
-                  <input
-                    type="date"
-                    value={newDate}
-                    onChange={(e) => setNewDate(e.target.value)}
-                    className={inputClass}
-                  />
-                  <input
-                    type="time"
-                    value={newTime}
-                    onChange={(e) => setNewTime(e.target.value)}
-                    className={inputClass}
-                  />
+              {canAssign && (
+                <div className="flex justify-end">
                   <button
                     type="button"
-                    onClick={handleAddFollowUp}
-                    disabled={isAddingFollowUp || !newText || !newDate || !newTime}
-                    className="col-span-2 rounded-xl border border-border px-5 py-2 text-sm font-bold text-ink transition-colors hover:bg-dash-bg disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent sm:col-span-1 sm:py-0"
+                    onClick={handleSave}
+                    disabled={!isDirty || isSaving}
+                    className="whitespace-nowrap rounded-xl border border-border bg-white px-4 py-2 text-sm font-bold text-ink transition-colors hover:bg-dash-bg disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    Add
+                    {isSaving ? "Saving…" : "Save details"}
                   </button>
                 </div>
+              )}
+
+              {isOpen && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-white/60 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-ink">
+                      {currentLead.stage === "listed" ? "Property listed for sale" : "Client wants to sell?"}
+                    </p>
+                    <p className="text-xs text-muted">
+                      {currentLead.stage === "listed"
+                        ? "Their property is in Resale inventory. Add another if they have more."
+                        : "Add their property to Resale inventory. This lead then closes as Listed."}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsListing(true)}
+                    className="shrink-0 rounded-xl border border-border bg-white px-4 py-2 text-sm font-bold text-ink transition-colors hover:bg-dash-bg"
+                  >
+                    {currentLead.stage === "listed" ? "+ List another" : "List property"}
+                  </button>
+                </div>
+              )}
+
+              {currentLead.chatbot_matches && <ChatbotMatches leadId={currentLead.id} matches={currentLead.chatbot_matches} />}
+
+              {canDelete && (
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  disabled={isDeleting}
+                  className="flex items-center gap-2 self-start text-sm font-medium text-hot transition-colors hover:text-hot disabled:opacity-60"
+                >
+                  <TrashIcon className="size-3.5" />
+                  {isDeleting ? "Deleting…" : "Delete lead"}
+                </button>
+              )}
+            </section>
+          </aside>
+
+          {canAddTask && (
+            <div className="flex flex-col lg:overflow-y-auto">
+              <div className="flex flex-col gap-3 px-4 pt-5 sm:px-6">
+                <PaneTitle>Add task</PaneTitle>
+                {notice && (
+                  <p role="status" className="rounded-lg bg-stage-sold/10 px-4 py-3 text-sm text-stage-sold">
+                    {notice}
+                  </p>
+                )}
+                <PaymentError error={error} customerId={currentLead.customer_id} />
               </div>
-            )}
-          </div>
-
-          <PaymentError error={error} customerId={currentLead.customer_id} />
-
-          <div className="flex items-center justify-between gap-3 pt-2 sm:gap-4">
-            {canDelete ? (
-              <button
-                type="button"
-                onClick={handleDelete}
-                disabled={isDeleting}
-                className="flex shrink-0 items-center gap-2 text-sm font-medium text-hot transition-colors hover:text-hot disabled:opacity-60"
-              >
-                <TrashIcon className="size-3.5" />
-                {isDeleting ? "Deleting…" : "Delete lead"}
-              </button>
-            ) : (
-              <span />
-            )}
-            <div className="flex items-center justify-end gap-3 sm:gap-4">
-              <button
-                type="button"
-                onClick={onClose}
-                className="text-sm font-medium text-muted transition-colors hover:text-ink"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={!isDirty || isSaving}
-                className="whitespace-nowrap rounded-xl bg-ink px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-ink sm:px-5"
-              >
-                {isSaving ? "Saving…" : "Save changes"}
-              </button>
+              {!isLoadingTasks && (
+                <TaskForm
+                  key={formKey}
+                  lead={currentLead}
+                  history={followUps}
+                  onClose={onClose}
+                  onSaved={() => void handleTaskSaved()}
+                />
+              )}
             </div>
-          </div>
+          )}
         </div>
-        </>
+
+        {!canAddTask && (error || notice) && (
+          <div className="shrink-0 border-t border-border px-4 py-3 sm:px-6">
+            {notice && <p role="status" className="text-sm text-stage-sold">{notice}</p>}
+            <PaymentError error={error} customerId={currentLead.customer_id} />
+          </div>
         )}
       </div>
     </div>

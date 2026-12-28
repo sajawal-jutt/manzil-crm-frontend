@@ -7,6 +7,7 @@ import { use, useCallback, useEffect, useState } from "react";
 import { ViewTransition } from "react";
 import { FilterBar, FilterDate, FilterField, FilterInput, FilterSelect } from "@/components/list/FilterBar";
 import { StagePill } from "@/components/leads/StagePill";
+import { useLeadPopup } from "@/components/leads/useLeadPopup";
 import { RowMenu } from "@/components/list/RowMenu";
 import { FavouritesButton, SortButton, StatusTabs } from "@/components/list/StatusTabs";
 import { TablePagination } from "@/components/list/TablePagination";
@@ -156,6 +157,8 @@ export default function TodosPage({
     void load();
   }, [load]);
 
+  const leadPopup = useLeadPopup(() => void load());
+
   async function run(action: Promise<unknown>) {
     try {
       await action;
@@ -279,6 +282,9 @@ export default function TodosPage({
         </StatusTabs>
 
         {error && <p className="mx-4 mt-4 rounded-[4px] bg-hot/10 px-4 py-3 text-xs text-hot sm:mx-8">{error}</p>}
+        {leadPopup.error && (
+          <p className="mx-4 mt-4 rounded-[4px] bg-hot/10 px-4 py-3 text-xs text-hot sm:mx-8">{leadPopup.error}</p>
+        )}
 
         <div className="px-4 sm:px-8">
           <table className={tableClass}>
@@ -320,8 +326,13 @@ export default function TodosPage({
                 todos.map((todo) => {
                   const agent = todo.lead.assigned_to;
                   return (
-                    <tr key={todo.id} className={rowClass}>
-                      <td>
+                    <tr
+                      key={todo.id}
+                      onClick={() => void leadPopup.openLead(todo.lead.id)}
+                      title="Open lead"
+                      className={`${rowClass} cursor-pointer ${leadPopup.openingId === todo.lead.id ? "opacity-60" : ""}`}
+                    >
+                      <td onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
                           checked={todo.completed}
@@ -367,7 +378,7 @@ export default function TodosPage({
                         <p className="truncate">{todo.lead.project?.name ?? "—"}</p>
                         {todo.lead.interest && <p className={subTextClass}>{todo.lead.interest.name}</p>}
                       </td>
-                      <td>
+                      <td onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-2 text-primary lg:justify-start lg:gap-[19px]">
                           <a
                             href={`tel:${todo.lead.client_number}`}
@@ -378,6 +389,7 @@ export default function TodosPage({
                           <RowMenu
                             label={`More actions for "${todo.text}"`}
                             items={[
+                              { label: "Open lead", onClick: () => void leadPopup.openLead(todo.lead.id) },
                               { label: "Mark done", onClick: () => void run(setTaskStatus(todo.id, "completed")) },
                               {
                                 label: todo.is_starred ? "Remove from favourites" : "Add to favourites",
@@ -411,6 +423,7 @@ export default function TodosPage({
           }}
         />
       </div>
+      {leadPopup.popup}
     </ViewTransition>
   );
 }

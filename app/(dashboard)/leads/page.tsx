@@ -8,7 +8,6 @@ import { useSearchParams } from "next/navigation";
 import { ViewTransition } from "react";
 import { PlusIcon, StarIcon } from "@/components/icons/DashboardIcons";
 import { LeadDetailModal } from "@/components/LeadDetailModal";
-import { LogTaskModal } from "@/components/LogTaskModal";
 import { ImportCsvModal } from "@/components/ImportCsvModal";
 import {
   hasLeadListFilters,
@@ -82,7 +81,6 @@ function LeadsDirectory() {
   const { isLoading, isCurrent, markLoaded } = useQueryLoading(queryKey);
   useNavigationScroll(!isLoading, initialSearch);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
-  const [taskLead, setTaskLead] = useState<Lead | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const load = useCallback(() => {
@@ -368,7 +366,7 @@ function LeadsDirectory() {
                           {canAddTask && (
                             <button
                               type="button"
-                              onClick={() => setTaskLead(lead)}
+                              onClick={() => setSelectedLead(lead)}
                               aria-label={`Add task to lead ${lead.lead_no}`}
                               title="Add task"
                               className={`${actionClass} hidden sm:flex`}
@@ -423,9 +421,6 @@ function LeadsDirectory() {
       />
       {isImportOpen && <ImportCsvModal kind="leads" onClose={() => setIsImportOpen(false)} onImported={load} />}
       <NewLeadModal isOpen={isNewLeadOpen} onClose={() => setIsNewLeadOpen(false)} />
-      {taskLead && (
-        <LogTaskModal key={taskLead.id} lead={taskLead} onClose={() => setTaskLead(null)} onSaved={load} />
-      )}
     </ViewTransition>
   );
 }

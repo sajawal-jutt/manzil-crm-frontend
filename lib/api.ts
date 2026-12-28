@@ -1555,6 +1555,8 @@ export type FollowUp = {
     assigned_to: { id: number; first_name: string; last_name: string; team: string | null } | null;
     created_at: string;
   };
+  /** Who logged or scheduled the task. */
+  created_by: { id: number; first_name: string; last_name: string } | null;
   created_at: string;
   updated_at: string;
 };

@@ -53,6 +53,10 @@ const LABELS = Object.fromEntries(
   [...TASK_TYPES, ...SUB_TASKS, ...PAYMENT_SUB_TASKS, ...NEXT_TASKS].map((o) => [o.id, o.name]),
 );
 
+export function optionLabel(id: string) {
+  return LABELS[id] ?? id;
+}
+
 /** "Call (Followed Up)" for a typed task; the free text for follow-ups written before tasks had types. */
 export function taskLabel(task: { text: string; task_type: string | null; sub_task: string | null }) {
   if (!task.task_type) return task.text;

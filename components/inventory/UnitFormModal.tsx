@@ -115,7 +115,7 @@ export function UnitFormModal({
             <p className="rounded-xl bg-white/70 px-4 py-3 text-sm text-ink">
               Seller: <span className="font-bold">{seller.name}</span> · {seller.phone}
               <span className="mt-1 block text-xs text-muted">
-                The property joins Direct inventory and this lead closes as Listed for sale.
+                The property joins Resale inventory and this lead closes as Listed for sale.
               </span>
             </p>
           )}
