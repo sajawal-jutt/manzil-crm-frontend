@@ -34,6 +34,8 @@ type UnitFormModalProps = {
   onSubmit: (draft: UnitInput, media: MediaDraft) => void;
 };
 
+const OTHER_PROJECT = "__other__";
+
 export function UnitFormModal({
   initial,
   defaultProjectId,
@@ -50,6 +52,10 @@ export function UnitFormModal({
   onSubmit,
 }: UnitFormModalProps) {
   const [projectId, setProjectId] = useState(initial?.project_id ?? defaultProjectId);
+  const [projectName, setProjectName] = useState("");
+  const isOtherProject = projectId === OTHER_PROJECT;
+  // Only a new unit can start a project of its own; an edit moves between existing ones.
+  const projectOptions = initial ? projects : [...projects, { id: OTHER_PROJECT, name: "Other (not in the list)" }];
   const [unitNumber, setUnitNumber] = useState(initial?.unit_number ?? "");
   const [unitType, setUnitType] = useState(initial?.unit_type ?? "");
   const [features, setFeatures] = useState(initial?.features ?? "");
@@ -69,10 +75,11 @@ export function UnitFormModal({
   function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!projectId) return setLocalError("Select the project this unit belongs to.");
+    if (isOtherProject && !projectName.trim()) return setLocalError("Type the project or society name.");
     setLocalError(null);
     onSubmit({
       ...(initial ? {} : { inventory_type: inventoryType }),
-      project_id: projectId,
+      ...(isOtherProject ? { project_name: projectName.trim() } : { project_id: projectId }),
       unit_number: unitNumber,
       // Text fields go even when empty so clearing one on an edit actually clears it.
       unit_type: unitType,
@@ -134,15 +141,33 @@ export function UnitFormModal({
                 id="unit-project"
                 value={projectId}
                 onChange={setProjectId}
-                options={projects}
+                options={projectOptions}
                 placeholder="Select project"
               />
-              {projectId && (
+              {isOtherProject && (
+                <>
+                  <input
+                    id="unit-project-name"
+                    type="text"
+                    required
+                    maxLength={120}
+                    value={projectName}
+                    onChange={(e) => setProjectName(e.target.value)}
+                    placeholder="Project or society name"
+                    aria-label="Project or society name"
+                    className={inputClass}
+                  />
+                  <p className="text-xs text-muted">
+                    For a single unit. It is added under this name, and later units with the same name join it.
+                  </p>
+                </>
+              )}
+              {projectId && !isOtherProject && (
                 <p className="text-xs text-muted">
                   Category: <span className="text-ink">{projectCategories[projectId] || "not set"}</span>
                 </p>
               )}
-              {owners && projectId && (
+              {owners && projectId && !isOtherProject && (
                 <p className="text-xs text-muted">
                   Owner: {owners[projectId]?.name || "not recorded"}
                   {owners[projectId]?.phone ? ` · ${owners[projectId]?.phone}` : ""}
