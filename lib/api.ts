@@ -1094,7 +1094,9 @@ export type UnitsQuery = {
 
 export type UnitInput = {
   inventory_type?: InventoryType;
-  project_id: string;
+  project_id?: string;
+  /** For a new unit whose project isn't in the list: it joins the project of this name, made if needed. */
+  project_name?: string;
   unit_number: string;
   unit_type?: string;
   features?: string;
