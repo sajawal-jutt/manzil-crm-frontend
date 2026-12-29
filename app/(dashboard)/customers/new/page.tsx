@@ -12,6 +12,9 @@ import { useCan } from "@/lib/session";
 import { COUNTRIES, CUSTOMER_STAGES, splitPhone } from "@/lib/customers";
 import { createCustomer, getAgents, getProjectOptions, getSources, type CustomerStage } from "@/lib/api";
 
+// Picked to type a project that isn't in the list yet.
+const OTHER_PROJECT = "__other__";
+
 const inputClass =
   "w-full min-w-0 rounded-xl border border-border bg-white px-4 py-2.5 text-sm text-ink placeholder:text-placeholder focus:outline-none";
 
@@ -77,6 +80,8 @@ function NewCustomerForm() {
   const [lastName, setLastName] = useState("");
   const [cnic, setCnic] = useState("");
   const [projectId, setProjectId] = useState("");
+  const [newProjectName, setNewProjectName] = useState("");
+  const isOtherProject = projectId === OTHER_PROJECT;
   const [contactNumber, setContactNumber] = useState("");
   const [isCheckingPhone, setIsCheckingPhone] = useState(true);
   const [altContactNumber, setAltContactNumber] = useState("");
@@ -137,6 +142,7 @@ function NewCustomerForm() {
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!projectId) return setError("Select the project this client is interested in.");
+    if (isOtherProject && !newProjectName.trim()) return setError("Type the project's name.");
     setError(null);
     setIsSubmitting(true);
     try {
@@ -144,7 +150,7 @@ function NewCustomerForm() {
         first_name: firstName,
         last_name: lastName || undefined,
         cnic_number: cnic || undefined,
-        project_id: projectId,
+        ...(isOtherProject ? { project_name: newProjectName.trim() } : { project_id: projectId }),
         contact_number: contactNumber,
         alternate_contact_number: altContactNumber || undefined,
         email: email || undefined,
@@ -339,11 +345,31 @@ function NewCustomerForm() {
                 id="customer-project"
                 value={projectId}
                 onChange={setProjectId}
-                options={projects}
+                options={[...projects, { id: OTHER_PROJECT, name: "Other (not in the list)" }]}
                 placeholder={isLoadingOptions ? "Loading..." : "Select project"}
               />
             </Field>
-            {projectId && <p className="-mt-2 text-xs text-muted">A lead on this project is opened with the client.</p>}
+            {isOtherProject && (
+              <Field label="Project name" htmlFor="customer-new-project" required>
+                <input
+                  id="customer-new-project"
+                  type="text"
+                  required
+                  maxLength={120}
+                  value={newProjectName}
+                  onChange={(e) => setNewProjectName(e.target.value)}
+                  placeholder="Project or society name"
+                  className={inputClass}
+                />
+              </Field>
+            )}
+            {projectId && (
+              <p className="-mt-2 text-xs text-muted">
+                {isOtherProject
+                  ? "The project is added with the client, and a lead on it is opened."
+                  : "A lead on this project is opened with the client."}
+              </p>
+            )}
             <Field label="Type" htmlFor="customer-type" required>
               <Select
                 id="customer-type"

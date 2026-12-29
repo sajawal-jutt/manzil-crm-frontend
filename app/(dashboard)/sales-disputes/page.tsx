@@ -6,6 +6,8 @@ import { useQueryLoading } from "@/lib/use-query-loading";
 import { useCallback, useEffect, useState } from "react";
 import { ViewTransition } from "react";
 import { NewDisputeModal } from "@/components/disputes/NewDisputeModal";
+import { DisputeDetailModal } from "@/components/disputes/DisputeDetailModal";
+import { useLeadPopup } from "@/components/leads/useLeadPopup";
 import { PlusIcon } from "@/components/icons/DashboardIcons";
 import { FilterBar, FilterDate, FilterField, FilterInput, FilterSelect } from "@/components/list/FilterBar";
 import { RowMenu } from "@/components/list/RowMenu";
@@ -85,6 +87,7 @@ export default function SalesDisputesPage() {
   useNavigationScroll(!isLoading);
   const [owners, setOwners] = useState<TeamMember[]>([]);
   const [isNewOpen, setIsNewOpen] = useState(false);
+  const [viewing, setViewing] = useState<SalesDispute | null>(null);
 
   const sessionUserId = getSessionUser()?.id;
 
@@ -123,6 +126,7 @@ export default function SalesDisputesPage() {
       markLoaded(queryKey);
     }
   }, [buildQuery, page, pageSize, queryKey, isCurrent, markLoaded]);
+  const leadPopup = useLeadPopup(() => void load());
 
   useEffect(() => {
     void load();
@@ -317,7 +321,7 @@ export default function SalesDisputesPage() {
                   const canReview = canManage || dispute.review_owner?.id === sessionUserId;
                   const note = resolutionNote(dispute);
                   return (
-                    <tr key={dispute.id} className={`${rowClass}`}>
+                    <tr key={dispute.id} className={`${rowClass} cursor-pointer`} onClick={() => setViewing(dispute)}>
                       <td className="pr-3">
                         <p>{disputeCode(dispute)}</p>
                         <p className={subTextClass}>{formatDay(dispute.created_at)}</p>
@@ -354,10 +358,11 @@ export default function SalesDisputesPage() {
                         </p>
                         <p className={`${subTextBaseClass} ${note.endsWith("overdue") ? "text-hot" : "text-muted"}`}>{note}</p>
                       </td>
-                      <td>
+                      <td onClick={(e) => e.stopPropagation()}>
                         <RowMenu
                           label={`More actions for ${disputeCode(dispute)}`}
                           items={[
+                            { label: "View details", onClick: () => setViewing(dispute) },
                             ...(canReview
                               ? DISPUTE_STATUSES.filter((entry) => entry.id !== dispute.status).map((entry) => ({
                                   label: `Mark ${entry.label.toLowerCase()}`,
@@ -392,6 +397,19 @@ export default function SalesDisputesPage() {
       </div>
 
       {isNewOpen && <NewDisputeModal onClose={() => setIsNewOpen(false)} onCreated={() => void load()} />}
+      {viewing && (
+        <DisputeDetailModal
+          dispute={viewing}
+          canReview={canManage || viewing.review_owner?.id === sessionUserId}
+          onClose={() => setViewing(null)}
+          onChanged={() => void load()}
+          onOpenLead={(leadId) => {
+            setViewing(null);
+            void leadPopup.openLead(leadId);
+          }}
+        />
+      )}
+      {leadPopup.popup}
     </ViewTransition>
   );
 }
