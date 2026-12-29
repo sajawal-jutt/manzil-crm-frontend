@@ -9,10 +9,19 @@ import { DISPUTE_CATEGORIES } from "@/lib/disputes";
 const inputClass =
   "w-full rounded-xl border border-border bg-white px-4 py-2 text-sm text-ink placeholder:text-placeholder focus:outline-none";
 
-export function NewDisputeModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
-  const [leadId, setLeadId] = useState("");
-  const [category, setCategory] = useState(DISPUTE_CATEGORIES[0].id);
-  const [subject, setSubject] = useState("");
+/** `preset` fills the form from a lead, e.g. disputing a commission share from the lead popup. */
+export function NewDisputeModal({
+  onClose,
+  onCreated,
+  preset,
+}: {
+  onClose: () => void;
+  onCreated: () => void;
+  preset?: { leadId: string; leadLabel: string; category: string; subject: string };
+}) {
+  const [leadId, setLeadId] = useState(preset?.leadId ?? "");
+  const [category, setCategory] = useState(preset?.category ?? DISPUTE_CATEGORIES[0].id);
+  const [subject, setSubject] = useState(preset?.subject ?? "");
   const [description, setDescription] = useState("");
   const [requestedResolution, setRequestedResolution] = useState("");
   const [reviewOwnerId, setReviewOwnerId] = useState("");
@@ -85,7 +94,13 @@ export function NewDisputeModal({ onClose, onCreated }: { onClose: () => void; o
               Sale / booking reference
               <span className="text-hot"> *</span>
             </label>
-            <LeadPicker id="dispute-lead" value={leadId} onChange={setLeadId} onError={setError} />
+            {preset ? (
+              <p id="dispute-lead" className={inputClass}>
+                {preset.leadLabel}
+              </p>
+            ) : (
+              <LeadPicker id="dispute-lead" value={leadId} onChange={setLeadId} onError={setError} />
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

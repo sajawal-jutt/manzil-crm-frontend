@@ -54,7 +54,7 @@ export function PhoneCheckStep({
     setNotice(null);
     setIsChecking(true);
     try {
-      const result = await checkCustomerPhone(number);
+      const result = await checkCustomerPhone(number, purpose);
       if (result.status === "taken") setNotice({ kind: "error", text: result.message });
       else if (result.status === "existing") {
         if (purpose === "lead") onExisting?.(result.customer, result.added_by);

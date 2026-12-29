@@ -39,7 +39,8 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   { label: "Management", items: [{ label: "Management", icon: "management", href: "/management", permission: "approvals.view" }] },
-  { label: "Reports", items: [{ label: "Reports", icon: "reports", href: "/reports", permission: "reports.view" }] },
+  // Open to all staff: without reports.view they get only their own staff reports.
+  { label: "Reports", items: [{ label: "Reports", icon: "reports", href: "/reports" }] },
   { label: "Accounts", items: [{ label: "Accounts", icon: "accounts", href: "/accounts", permission: "payments.view" }] },
   // The test chat page is kept out of git, so it only exists on a dev machine.
   ...(process.env.NODE_ENV === "development"

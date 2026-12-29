@@ -506,6 +506,14 @@ export type Lead = {
   } | null;
   assigned_to: { id: number; first_name: string; last_name: string; team: string | null } | null;
   created_by: { id: number; first_name: string; last_name: string } | null;
+  /** Set when the client belongs to another agent, who shares this lead's commission. */
+  client_owner: { id: number; first_name: string; last_name: string } | null;
+  /** The client owner's percentage; the lead's agent gets the rest. Null until the owner sets it. */
+  owner_share_pct: number | null;
+  share_set_at: string | null;
+  /** Set when the owner turned the sharing down and took the lead back from `rejected_agent`. */
+  share_rejected_at: string | null;
+  rejected_agent: { id: number; first_name: string; last_name: string } | null;
   created_at: string;
   updated_at: string;
 };
@@ -626,6 +634,17 @@ export type StagePayment = {
 };
 
 export type UpdateLeadInput = Partial<Omit<CreateLeadInput, "customer_id">> & { stage?: string; payment?: StagePayment };
+
+/** Only the client's owner, or someone who can assign leads, may set it. */
+export const setCommissionShare = (id: string, ownerSharePct: number) =>
+  apiFetch<{ owner_share_pct: number; agent_share_pct: number }>(`/leads/${id}/commission-share`, {
+    method: "PUT",
+    body: JSON.stringify({ owner_share_pct: ownerSharePct }),
+  });
+
+/** The client's owner declines the sharing; the lead comes back to them. */
+export const rejectCommissionShare = (id: string) =>
+  apiFetch<{ rejected: boolean }>(`/leads/${id}/commission-share/reject`, { method: "POST" });
 
 /** Returns the updated lead, so callers can refresh their copy without a follow-up GET. */
 export const updateLead = (id: string, dto: UpdateLeadInput) =>
@@ -1821,12 +1840,18 @@ export const createCustomer = (dto: CustomerInput) =>
 
 export type PhoneCheck =
   | { status: "available" }
-  | { status: "existing"; customer: Customer; added_by: { id: number; first_name: string; last_name: string } | null }
+  | {
+      status: "existing";
+      customer: Customer;
+      added_by: { id: number; first_name: string; last_name: string } | null;
+      /** Another agent's client, on which a lead can still be opened; the two then share the commission. */
+      shared_commission?: boolean;
+    }
   | { status: "taken"; message: string };
 
-/** Who already holds a number. Another agent's client comes back as "taken", with no details. */
-export const checkCustomerPhone = (phone: string) =>
-  apiFetch<PhoneCheck>(`/customers/phone-check${buildQueryString({ phone })}`);
+/** Who already holds a number. Another agent's client comes back as "taken", unless a lead is being opened on it. */
+export const checkCustomerPhone = (phone: string, purpose: "customer" | "lead" = "customer") =>
+  apiFetch<PhoneCheck>(`/customers/phone-check${buildQueryString({ phone, purpose })}`);
 
 export const updateCustomer = (id: string, dto: Partial<CustomerInput>) =>
   apiFetch<Customer>(`/customers/${id}`, { method: "PATCH", body: JSON.stringify(dto) });
