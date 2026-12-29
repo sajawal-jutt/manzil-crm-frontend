@@ -15,6 +15,8 @@ const OUTCOME_STYLES: Record<string, string> = {
   followed_up: "bg-stage-inquiry/10 text-stage-inquiry",
 };
 
+const formatDuration = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")} min`;
+
 const MEETING_BADGES: Record<string, { label: string; className: string }> = {
   pending: { label: "Pending approval", className: "bg-warm/15 text-warm-ink" },
   approved: { label: "Approved", className: "bg-stage-sold/10 text-stage-sold" },
@@ -176,6 +178,27 @@ export function LeadTimeline({
                   )}
                 </div>
                 {task.text && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-ink">{task.text}</p>}
+                {task.task_type === "call" && task.call_duration_sec != null && (
+                  <p className="mt-1 text-xs font-semibold text-ink">
+                    {task.call_duration_sec === 0 ? "Not answered" : `Call lasted ${formatDuration(task.call_duration_sec)}`}
+                  </p>
+                )}
+                {task.call_screenshot_url && (
+                  <a
+                    href={task.call_screenshot_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Open the call screenshot"
+                    className="mt-2 block w-fit"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URLs, not optimisable assets */}
+                    <img
+                      src={task.call_screenshot_url}
+                      alt="Call screenshot"
+                      className="h-20 w-28 rounded-lg border border-border object-cover"
+                    />
+                  </a>
+                )}
                 {task.meeting_photo_url && (
                   <a
                     href={task.meeting_photo_url}

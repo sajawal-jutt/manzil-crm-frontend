@@ -7,6 +7,7 @@ import {
   getUnits,
   getWeekLoad,
   logTask,
+  uploadCallScreenshot,
   uploadMeetingPhoto,
   type FollowUp,
   type Lead,
@@ -85,7 +86,15 @@ const PHOTO_TASKS = ["meeting", "site_visit"];
 const PHOTO_ACCEPT = "image/jpeg,image/png,image/webp";
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
-function MeetingPhotoField({ photo, onChange }: { photo: File | null; onChange: (file: File | null) => void }) {
+function MeetingPhotoField({
+  photo,
+  onChange,
+  addLabel = "+ Add photo",
+}: {
+  photo: File | null;
+  onChange: (file: File | null) => void;
+  addLabel?: string;
+}) {
   const preview = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo]);
   useEffect(() => () => {
     if (preview) URL.revokeObjectURL(preview);
@@ -95,10 +104,10 @@ function MeetingPhotoField({ photo, onChange }: { photo: File | null; onChange: 
     <div className="flex items-center gap-3">
       {preview && (
         // eslint-disable-next-line @next/next/no-img-element -- a local preview of the chosen file
-        <img src={preview} alt="Meeting photo preview" className="size-10 shrink-0 rounded-lg border border-border object-cover" />
+        <img src={preview} alt="Preview of the chosen image" className="size-10 shrink-0 rounded-lg border border-border object-cover" />
       )}
       <label className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-white px-4 py-2 text-sm text-ink transition-colors hover:bg-dash-bg">
-        <span className="truncate">{photo ? photo.name : "+ Add photo"}</span>
+        <span className="truncate">{photo ? photo.name : addLabel}</span>
         {photo && <span className="shrink-0 text-xs text-muted">Change</span>}
         <input
           type="file"
@@ -159,6 +168,9 @@ export function TaskForm({
   const [weekLoad, setWeekLoad] = useState<Record<string, number>>({});
 
   const [photo, setPhoto] = useState<File | null>(null);
+  const [callMinutes, setCallMinutes] = useState("");
+  const [callSeconds, setCallSeconds] = useState("");
+  const [callScreenshot, setCallScreenshot] = useState<File | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -190,6 +202,9 @@ export function TaskForm({
 
   const isPaymentTask = taskType in PAYMENT_TASKS;
   const needsPhoto = PHOTO_TASKS.includes(taskType);
+  // An unanswered call counts as a 0-second attempt, so only answered calls need the proof.
+  const needsCallProof = taskType === "call" && subTask !== "not_answered";
+  const callDurationSec = (Number(callMinutes) || 0) * 60 + (Number(callSeconds) || 0);
   const approvesOwnMeetings = useCan("approvals.decide");
   // Only units still on the market, plus any this lead already holds.
   const unitOptions: SelectOption[] = projectId
@@ -221,13 +236,22 @@ export function TaskForm({
     }
     if (needsPhoto && !photo) return setError("Add a photo of the meeting.");
     if (needsPhoto && photo && photo.size > MAX_PHOTO_BYTES) return setError("The photo is too large — the limit is 10 MB.");
+    if (needsCallProof) {
+      if (Number(callSeconds) > 59) return setError("Seconds must be between 0 and 59.");
+      if (callDurationSec <= 0) return setError("Enter how long the call lasted.");
+      if (!callScreenshot) return setError("Add a screenshot of the call showing its duration.");
+      if (callScreenshot.size > MAX_PHOTO_BYTES) return setError("The screenshot is too large — the limit is 10 MB.");
+    }
     setError(null);
     setIsSubmitting(true);
     try {
       const meetingPhotoKey = needsPhoto && photo ? await uploadMeetingPhoto(photo) : undefined;
+      const callScreenshotKey = needsCallProof && callScreenshot ? await uploadCallScreenshot(callScreenshot) : undefined;
       await logTask({
         lead_id: lead.id,
         meeting_photo_key: meetingPhotoKey,
+        call_duration_sec: needsCallProof ? callDurationSec : undefined,
+        call_screenshot_key: callScreenshotKey,
         task_type: taskType,
         sub_task: subTask,
         completed_date: completedDate,
@@ -301,6 +325,49 @@ export function TaskForm({
               ? "You can approve meetings, so this one counts on the dashboard straight away."
               : "A manager approves the photo before this meeting counts on the dashboard."}
           </p>
+        )}
+
+        {needsCallProof && (
+          <>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Call duration" htmlFor="task-call-minutes" required>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="task-call-minutes"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={240}
+                    placeholder="0"
+                    aria-label="Minutes"
+                    value={callMinutes}
+                    onChange={(e) => setCallMinutes(e.target.value)}
+                    className={inputClass}
+                  />
+                  <span className="shrink-0 text-sm text-muted">min</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={59}
+                    placeholder="0"
+                    aria-label="Seconds"
+                    value={callSeconds}
+                    onChange={(e) => setCallSeconds(e.target.value)}
+                    className={inputClass}
+                  />
+                  <span className="shrink-0 text-sm text-muted">sec</span>
+                </div>
+              </Field>
+              <Field label="Call screenshot" required>
+                <MeetingPhotoField photo={callScreenshot} onChange={setCallScreenshot} addLabel="+ Add screenshot" />
+              </Field>
+            </div>
+            <p className="-mt-2 text-xs text-muted">
+              Enter the duration shown in the screenshot. On the dashboard, under 30 sec counts as an attempt, 30–60 sec
+              as non qualified and over 1 min as qualified.
+            </p>
+          </>
         )}
 
         <Field label="Comment" htmlFor="task-comment" required>
