@@ -1813,7 +1813,9 @@ export type CustomerInput = {
   last_name?: string;
   cnic_number?: string;
   /** Opens a lead on this project together with the client. */
-  project_id: string;
+  project_id?: string;
+  /** A project not in the list yet: created, or matched by name, when the client is added. */
+  project_name?: string;
   contact_number: string;
   gender?: Gender;
   alternate_contact_number?: string;
