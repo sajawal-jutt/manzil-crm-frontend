@@ -1565,12 +1565,14 @@ export type FollowUp = {
   due_time: string;
   completed: boolean;
   completed_at: string | null;
-  /** Unknown until calls are recorded. */
+  /** Logged with a call's screenshot; 0 for an unanswered call, null for other tasks. */
   call_duration_sec: number | null;
   /** For a logged meeting or site visit: where its photo's approval stands. */
   meeting_status: "pending" | "approved" | "rejected" | "returned" | null;
   /** A short-lived link to the meeting photo. Only a lead's own task list has it. */
   meeting_photo_url?: string | null;
+  /** A short-lived link to the call's duration screenshot. Only a lead's own task list has it. */
+  call_screenshot_url?: string | null;
   overdue: boolean;
   /** Done and late win over the stored status. */
   status: TaskStatus;
@@ -1694,6 +1696,9 @@ export type LogTaskInput = {
   lead_id: string;
   /** From uploadMeetingPhoto; needed for a meeting or site visit. */
   meeting_photo_key?: string;
+  /** Needed for a call unless it went unanswered, with its screenshot from uploadCallScreenshot. */
+  call_duration_sec?: number;
+  call_screenshot_key?: string;
   task_type: string;
   sub_task: string;
   completed_date: string;
@@ -1711,9 +1716,9 @@ export type LogTaskInput = {
   payment?: StagePayment;
 };
 
-/** Sends the meeting photo straight to storage and returns the key to log the task with. */
-export async function uploadMeetingPhoto(file: File): Promise<string> {
-  const { key, upload } = await apiFetch<{ key: string; upload: ImportUpload }>("/follow-ups/meeting-photos", {
+/** Sends a task's proof image straight to storage and returns the key to log the task with. */
+async function uploadProofImage(path: string, label: string, file: File): Promise<string> {
+  const { key, upload } = await apiFetch<{ key: string; upload: ImportUpload }>(path, {
     method: "POST",
     body: JSON.stringify({ mime: file.type, size_bytes: file.size }),
   });
@@ -1721,9 +1726,12 @@ export async function uploadMeetingPhoto(file: File): Promise<string> {
   for (const [name, value] of Object.entries(upload.fields)) form.append(name, value);
   form.append("file", file);
   const res = await fetch(upload.url, { method: "POST", body: form });
-  if (!res.ok) throw new Error("The meeting photo couldn't be uploaded. Please try again.");
+  if (!res.ok) throw new Error(`The ${label} couldn't be uploaded. Please try again.`);
   return key;
 }
+
+export const uploadMeetingPhoto = (file: File) => uploadProofImage("/follow-ups/meeting-photos", "meeting photo", file);
+export const uploadCallScreenshot = (file: File) => uploadProofImage("/follow-ups/call-screenshots", "call screenshot", file);
 
 /** Records the task just done, schedules the next one and updates the lead in one request. */
 export const logTask = (dto: LogTaskInput) =>

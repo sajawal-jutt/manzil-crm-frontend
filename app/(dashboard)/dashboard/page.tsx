@@ -20,12 +20,12 @@ const TASK_TABS: { id: TaskTab; label: string }[] = [
   { id: "upcoming", label: "Upcoming" },
 ];
 
-// Call steps go by how long the call lasted, so they read 0 until calls are recorded.
+// Call steps go by the duration logged with each call's screenshot.
 const FUNNELS: Record<FunnelTab, { label: string; total: string; note: string; steps: [string, string][] }> = {
   calls: {
     label: "Calls",
     total: "Total Qualified Calls",
-    note: "Attempt: under 30s · Non qualified: 30–60s · Qualified: over 1 min. Counted once calls are recorded.",
+    note: "Attempt: under 30s · Non qualified: 30–60s · Qualified: over 1 min. The agent enters each call's duration from its screenshot.",
     steps: [
       ["total", "Total"],
       ["attempt", "Attempt"],
