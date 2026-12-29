@@ -11,6 +11,7 @@ import {
   getCategories,
   getInterests,
   getProjectOptions,
+  getSessionUser,
   getSources,
   type Customer,
   type ProjectOption,
@@ -388,7 +389,12 @@ export function NewLeadModal({ isOpen, onClose, initialCustomer }: NewLeadModalP
             </div>
           </div>
 
-          {customer?.assigned_to ? (
+          {customer?.assigned_to && !canAssign && customer.assigned_to.id !== getSessionUser()?.id ? (
+            <p className="rounded-[4px] bg-warm/15 px-3 py-2 text-xs text-ink">
+              This client belongs to {customer.assigned_to.first_name} {customer.assigned_to.last_name}. The lead stays with you,
+              and they will set how the commission is shared.
+            </p>
+          ) : customer?.assigned_to ? (
             <p className="text-xs text-muted">
               This lead goes to {customer.assigned_to.first_name} {customer.assigned_to.last_name}, who owns this client.
             </p>

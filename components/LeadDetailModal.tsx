@@ -7,6 +7,8 @@ import { ListPropertyModal } from "@/components/inventory/ListPropertyModal";
 import { LeadTimeline } from "@/components/leads/LeadTimeline";
 import { StagePill } from "@/components/leads/StagePill";
 import { TaskForm } from "@/components/leads/TaskForm";
+import { CommissionShare } from "@/components/leads/CommissionShare";
+import { NewDisputeModal } from "@/components/disputes/NewDisputeModal";
 import {
   deleteLead,
   getAgents,
@@ -171,6 +173,7 @@ export function LeadDetailModal({ lead, onClose, onChanged }: LeadDetailModalPro
   const [isSaving, setIsSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [isListing, setIsListing] = useState(false);
+  const [isDisputing, setIsDisputing] = useState(false);
   // Bumped after each logged task so the form starts fresh from the updated lead.
   const [formKey, setFormKey] = useState(0);
 
@@ -250,6 +253,13 @@ export function LeadDetailModal({ lead, onClose, onChanged }: LeadDetailModalPro
     setNotice("Task saved. It is now at the top of the history.");
     await refresh(currentLead.id);
     setFormKey((key) => key + 1);
+  }
+
+  async function handleShareSaved() {
+    if (!currentLead) return;
+    onChanged();
+    setNotice("Commission share saved.");
+    await refresh(currentLead.id);
   }
 
   async function handleListed() {
@@ -354,6 +364,15 @@ export function LeadDetailModal({ lead, onClose, onChanged }: LeadDetailModalPro
               canAddTask ? "border-b border-border lg:border-b-0 lg:border-r" : ""
             }`}
           >
+            {(currentLead.client_owner || currentLead.share_rejected_at) && (
+              <CommissionShare
+                key={currentLead.owner_share_pct ?? "pending"}
+                lead={currentLead}
+                onSaved={() => void handleShareSaved()}
+                onDispute={() => setIsDisputing(true)}
+              />
+            )}
+
             <section className="flex flex-col gap-3">
               <PaneTitle>Activity on this lead</PaneTitle>
               <LeadTimeline
@@ -485,6 +504,18 @@ export function LeadDetailModal({ lead, onClose, onChanged }: LeadDetailModalPro
         )}
       </div>
     </div>
+    {isDisputing && (
+      <NewDisputeModal
+        preset={{
+          leadId: currentLead.id,
+          leadLabel: `#${currentLead.lead_no} · ${currentLead.client_name}`,
+          category: "commission_attribution",
+          subject: `Commission share on lead #${currentLead.lead_no}`,
+        }}
+        onClose={() => setIsDisputing(false)}
+        onCreated={() => setNotice("Dispute raised. A reviewer will look at the share.")}
+      />
+    )}
     {isListing && (
       <ListPropertyModal lead={currentLead} onClose={() => setIsListing(false)} onListed={() => void handleListed()} />
     )}

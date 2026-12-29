@@ -30,7 +30,7 @@ import { NewLeadModal } from "@/components/NewLeadModal";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SpanCell } from "@/components/list/SpanCell";
-import { bulkAssignLeads, getLeads, getSessionUser, setLeadStarred, type Lead, type LeadTab } from "@/lib/api";
+import { bulkAssignLeads, getLead, getLeads, getSessionUser, setLeadStarred, type Lead, type LeadTab } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
 import { leadStageLabel } from "@/lib/leads";
 import { whatsappUrl } from "@/lib/customers";
@@ -68,7 +68,11 @@ function LeadsDirectory() {
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isNewLeadOpen, setIsNewLeadOpen] = useState(false);
   // Seeded from ?search= so other screens can land here on a lead.
-  const initialSearch = useSearchParams().get("search") ?? "";
+  const searchParams = useSearchParams();
+  const initialSearch = searchParams.get("search") ?? "";
+  // ?lead= opens that lead's popup, e.g. from a commission share email.
+  const linkedLeadId = searchParams.get("lead");
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [total, setTotal] = useState(0);
   const [tabCounts, setTabCounts] = useState<Record<LeadTab, number> | null>(null);
@@ -114,6 +118,17 @@ function LeadsDirectory() {
       .catch(() => {})
       .finally(() => markLoaded(queryKey));
   }, [page, pageSize, tab, sort, filters, setPage, queryKey, isCurrent, markLoaded]);
+
+  useEffect(() => {
+    if (!linkedLeadId) return;
+    let cancelled = false;
+    getLead(linkedLeadId)
+      .then((lead) => !cancelled && setSelectedLead(lead))
+      .catch((err) => !cancelled && setLinkError(err instanceof Error ? err.message : "Couldn't open that lead."));
+    return () => {
+      cancelled = true;
+    };
+  }, [linkedLeadId]);
 
   useEffect(() => {
     load();
@@ -183,6 +198,8 @@ function LeadsDirectory() {
             resetPaging();
           }}
         />
+
+        {linkError && <p className="mx-4 mt-4 rounded-[4px] bg-hot/10 px-4 py-3 text-xs text-hot sm:mx-8">{linkError}</p>}
 
         <StatusTabs
           tabs={TABS.map((entry) => ({ ...entry, count: tabCounts?.[entry.id] ?? null }))}

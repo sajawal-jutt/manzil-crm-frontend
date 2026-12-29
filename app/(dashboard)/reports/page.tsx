@@ -179,6 +179,10 @@ function TargetsModal({
 
 export default function ReportsPage() {
   const canSetTargets = useCan("targets.manage");
+  // Without reports.view the page holds only the staff reports, scoped by the server to the viewer.
+  const canViewAll = useCan("reports.view");
+  const canAssign = useCan("leads.assign");
+  const canPickStaff = canViewAll || canAssign;
   const [initialFilters] = useState<Filters>(() => {
     const today = new Date().toLocaleDateString("en-CA");
     return { from: `${today.slice(0, 8)}01`, to: today, category: "", region: "", projectId: "", staffId: "" };
@@ -216,24 +220,28 @@ export default function ReportsPage() {
 
   useEffect(() => {
     loadReports();
+    getProjectOptions().then(setProjects).catch(() => {});
+    if (canPickStaff) {
+      getAgents()
+        .then((list) => setStaff(list.map((agent) => ({ id: String(agent.id), name: `${agent.first_name} ${agent.last_name}` }))))
+        .catch(() => {});
+    }
+    if (!canViewAll) return;
     getSalesPerformance()
       .then(setSales)
       .catch(() => setSales([]));
-    getProjectOptions().then(setProjects).catch(() => {});
-    getAgents()
-      .then((list) => setStaff(list.map((agent) => ({ id: String(agent.id), name: `${agent.first_name} ${agent.last_name}` }))))
-      .catch(() => {});
     // The pipeline response carries every region staff are assigned to.
     getPipeline({ per_stage: 1 })
       .then((res) => setRegions(res.regions))
       .catch(() => {});
-  }, [loadReports]);
+  }, [loadReports, canViewAll, canPickStaff]);
 
   useEffect(() => {
+    if (!canViewAll) return;
     getTargets(targetPeriod)
       .then(setTargets)
       .catch(() => setTargets([]));
-  }, [targetPeriod]);
+  }, [targetPeriod, canViewAll]);
 
   function saveCsv(report: Report, data: ReportData) {
     downloadCsv(`${report.key.replace(/_/g, "-")}-${filters.from}-to-${filters.to}.csv`, [
@@ -295,17 +303,21 @@ export default function ReportsPage() {
             <h1 className="font-serif text-xl font-bold text-ink" style={headingStyle}>
               Reports
             </h1>
-            <p className="text-[11px] text-muted">Performance data · Sales, inventory and collections</p>
+            <p className="text-[11px] text-muted">
+              {canViewAll ? "Performance data · Sales, inventory and collections" : "Your performance · Calls, meetings and sales"}
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={exportSummary}
-            disabled={!sales || !targets}
-            className="flex h-9 shrink-0 items-center gap-[7px] rounded-[4px] border border-border bg-white px-4 text-xs leading-[1.4] text-primary transition-colors hover:bg-sidebar disabled:opacity-60"
-          >
-            <Icon name="download" className="size-4" />
-            Export summary
-          </button>
+          {canViewAll && (
+            <button
+              type="button"
+              onClick={exportSummary}
+              disabled={!sales || !targets}
+              className="flex h-9 shrink-0 items-center gap-[7px] rounded-[4px] border border-border bg-white px-4 text-xs leading-[1.4] text-primary transition-colors hover:bg-sidebar disabled:opacity-60"
+            >
+              <Icon name="download" className="size-4" />
+              Export summary
+            </button>
+          )}
         </div>
 
         <FilterBar
@@ -330,43 +342,49 @@ export default function ReportsPage() {
               placeholder="End date"
             />
           </FilterField>
-          <FilterField label="Staff">
-            <FilterSelect
-              value={draft.staffId}
-              onChange={(e) => setDraft({ ...draft, staffId: e.target.value })}
-              placeholder="All Staff"
-            >
-              {staff.map((member) => (
-                <option key={member.id} value={member.id}>
-                  {member.name}
-                </option>
-              ))}
-            </FilterSelect>
-          </FilterField>
-          <FilterField label="Report Category">
-            <FilterSelect
-              value={draft.category}
-              onChange={(e) => setDraft({ ...draft, category: e.target.value })}
-              placeholder="All Categories"
-            >
-              {CATEGORIES.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.label}
-                </option>
-              ))}
-            </FilterSelect>
-          </FilterField>
-          <FilterField label="Region">
-            <FilterSelect
-              value={draft.region}
-              onChange={(e) => setDraft({ ...draft, region: e.target.value })}
-              placeholder="All Regions"
-            >
-              {regions.map((region) => (
-                <option key={region}>{region}</option>
-              ))}
-            </FilterSelect>
-          </FilterField>
+          {canPickStaff && (
+            <FilterField label="Staff">
+              <FilterSelect
+                value={draft.staffId}
+                onChange={(e) => setDraft({ ...draft, staffId: e.target.value })}
+                placeholder="All Staff"
+              >
+                {staff.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {member.name}
+                  </option>
+                ))}
+              </FilterSelect>
+            </FilterField>
+          )}
+          {canViewAll && (
+            <FilterField label="Report Category">
+              <FilterSelect
+                value={draft.category}
+                onChange={(e) => setDraft({ ...draft, category: e.target.value })}
+                placeholder="All Categories"
+              >
+                {CATEGORIES.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.label}
+                  </option>
+                ))}
+              </FilterSelect>
+            </FilterField>
+          )}
+          {canViewAll && (
+            <FilterField label="Region">
+              <FilterSelect
+                value={draft.region}
+                onChange={(e) => setDraft({ ...draft, region: e.target.value })}
+                placeholder="All Regions"
+              >
+                {regions.map((region) => (
+                  <option key={region}>{region}</option>
+                ))}
+              </FilterSelect>
+            </FilterField>
+          )}
           <FilterField label="Project">
             <FilterSelect
               value={draft.projectId}
@@ -382,96 +400,99 @@ export default function ReportsPage() {
           </FilterField>
         </FilterBar>
 
-        <div className="flex flex-col gap-6 px-4 py-4 sm:px-8 lg:flex-row lg:items-start">
-          <div className={`flex min-w-0 flex-col gap-4 lg:flex-[5] ${panelClass}`}>
-            <div className="flex items-center justify-between leading-[1.4]">
-              <h2 className="font-serif text-sm font-bold text-ink" style={headingStyle}>
-                Monthly sales performance
-              </h2>
-              {latestSales && (
-                <p className="text-[11px] text-muted">
-                  {formatMoney(latestSales.total)} · {monthLabel(latestSales.month, "long")}
+        {canViewAll && (
+          <div className="flex flex-col gap-6 px-4 py-4 sm:px-8 lg:flex-row lg:items-start">
+            <div className={`flex min-w-0 flex-col gap-4 lg:flex-[5] ${panelClass}`}>
+              <div className="flex items-center justify-between leading-[1.4]">
+                <h2 className="font-serif text-sm font-bold text-ink" style={headingStyle}>
+                  Monthly sales performance
+                </h2>
+                {latestSales && (
+                  <p className="text-[11px] text-muted">
+                    {formatMoney(latestSales.total)} · {monthLabel(latestSales.month, "long")}
+                  </p>
+                )}
+              </div>
+              <div className="flex gap-4 text-[11px] leading-[1.4]">
+                <p className="text-primary">■ Closed sales</p>
+                <p className="text-muted">PKR million</p>
+              </div>
+              {!sales && <Skeleton className="h-[160px] w-full" />}
+              {sales && sales.length === 0 && (
+                <p className="flex h-[160px] items-center justify-center text-xs text-placeholder">
+                  Sales data is unavailable.
                 </p>
               )}
-            </div>
-            <div className="flex gap-4 text-[11px] leading-[1.4]">
-              <p className="text-primary">■ Closed sales</p>
-              <p className="text-muted">PKR million</p>
-            </div>
-            {!sales && <Skeleton className="h-[160px] w-full" />}
-            {sales && sales.length === 0 && (
-              <p className="flex h-[160px] items-center justify-center text-xs text-placeholder">
-                Sales data is unavailable.
-              </p>
-            )}
-            {sales && sales.length > 0 && (
-              <>
-                <div className="flex h-[132px] items-end gap-3 border-b border-border px-3 sm:gap-[26px]">
-                  {sales.map((entry) => (
-                    <div key={entry.month} className="flex min-w-0 flex-1 flex-col items-center gap-2">
-                      <p className="whitespace-nowrap text-[11px] leading-[1.4] text-muted">
-                        {formatMillions(entry.total)}
+              {sales && sales.length > 0 && (
+                <>
+                  <div className="flex h-[132px] items-end gap-3 border-b border-border px-3 sm:gap-[26px]">
+                    {sales.map((entry) => (
+                      <div key={entry.month} className="flex min-w-0 flex-1 flex-col items-center gap-2">
+                        <p className="whitespace-nowrap text-[11px] leading-[1.4] text-muted">
+                          {formatMillions(entry.total)}
+                        </p>
+                        <div
+                          className="w-full max-w-11 rounded-t-[3px] bg-warm"
+                          style={{ height: salesPeak ? (entry.total / salesPeak) * BAR_MAX_HEIGHT : 0 }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex gap-3 px-3 text-center text-[11px] text-muted sm:gap-[26px]">
+                    {sales.map((entry) => (
+                      <p key={entry.month} className="min-w-0 flex-1">
+                        {monthLabel(entry.month)}
                       </p>
-                      <div
-                        className="w-full max-w-11 rounded-t-[3px] bg-warm"
-                        style={{ height: salesPeak ? (entry.total / salesPeak) * BAR_MAX_HEIGHT : 0 }}
-                      />
-                    </div>
-                  ))}
-                </div>
-                <div className="flex gap-3 px-3 text-center text-[11px] text-muted sm:gap-[26px]">
-                  {sales.map((entry) => (
-                    <p key={entry.month} className="min-w-0 flex-1">
-                      {monthLabel(entry.month)}
-                    </p>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className={`flex min-w-0 flex-col gap-4 lg:flex-[3] ${panelClass}`}>
-            <div className="flex items-center justify-between gap-3 leading-[1.4]">
-              <h2 className="font-serif text-sm font-bold text-ink" style={headingStyle}>
-                Target achievement
-              </h2>
-              <p className="shrink-0 text-[11px] text-muted">{monthLabel(targetPeriod, "long")}</p>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
-            {!targets && <Skeleton className="h-24 w-full" />}
-            {targets?.map((entry) => {
-              const meta = TARGETS[entry.metric];
-              const show = (value: number) => (meta.money ? formatMillions(value) : String(value));
-              const progress = entry.target ? Math.min(entry.actual / entry.target, 1) : 0;
-              return (
-                <div key={entry.metric} className="flex flex-col gap-2 leading-[1.4]">
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="text-xs text-ink">{meta.label}</p>
-                    <p className="shrink-0 text-[11px] text-muted">
-                      {show(entry.actual)} / {entry.target == null ? "no target" : show(entry.target)} {meta.unit}
-                    </p>
+
+            <div className={`flex min-w-0 flex-col gap-4 lg:flex-[3] ${panelClass}`}>
+              <div className="flex items-center justify-between gap-3 leading-[1.4]">
+                <h2 className="font-serif text-sm font-bold text-ink" style={headingStyle}>
+                  Target achievement
+                </h2>
+                <p className="shrink-0 text-[11px] text-muted">{monthLabel(targetPeriod, "long")}</p>
+              </div>
+              {!targets && <Skeleton className="h-24 w-full" />}
+              {targets?.map((entry) => {
+                const meta = TARGETS[entry.metric];
+                const show = (value: number) => (meta.money ? formatMillions(value) : String(value));
+                const progress = entry.target ? Math.min(entry.actual / entry.target, 1) : 0;
+                return (
+                  <div key={entry.metric} className="flex flex-col gap-2 leading-[1.4]">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-xs text-ink">{meta.label}</p>
+                      <p className="shrink-0 text-[11px] text-muted">
+                        {show(entry.actual)} / {entry.target == null ? "no target" : show(entry.target)} {meta.unit}
+                      </p>
+                    </div>
+                    <div className="h-1 rounded-full bg-border">
+                      <div className="h-full rounded-full bg-primary" style={{ width: `${progress * 100}%` }} />
+                    </div>
                   </div>
-                  <div className="h-1 rounded-full bg-border">
-                    <div className="h-full rounded-full bg-primary" style={{ width: `${progress * 100}%` }} />
-                  </div>
-                </div>
-              );
-            })}
-            {canSetTargets && targets && targets.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setIsTargetsOpen(true)}
-                className="self-start text-[11px] text-primary hover:underline"
-              >
-                Set targets →
-              </button>
-            )}
+                );
+              })}
+              {canSetTargets && targets && targets.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIsTargetsOpen(true)}
+                  className="self-start text-[11px] text-primary hover:underline"
+                >
+                  Set targets →
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         <StatusTabs
           tabs={[
             { id: "all" as Tab, label: "All reports", count: reports ? inCategory.length : null },
-            ...CATEGORIES.map((category) => ({
+            // Staff without reports.view only have the staff reports, so "All reports" is the one tab.
+            ...(canViewAll ? CATEGORIES : []).map((category) => ({
               id: category.id as Tab,
               label: category.label,
               count: reports ? inCategory.filter((report) => report.category === category.id).length : null,
