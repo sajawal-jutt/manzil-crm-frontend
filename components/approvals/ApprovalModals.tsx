@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode, type SubmitEvent } from "react";
 import { Select, type SelectOption } from "@/components/ui/Select";
+import { ZoomableImage } from "@/components/ui/ZoomableImage";
 import { LeadPicker } from "@/components/ui/LeadPicker";
 import { createApproval, decideApproval, getAgents, resubmitApproval, type Approval, type ApprovalDecision } from "@/lib/api";
 import { REQUESTABLE_TYPES, approvalCode, approvalSubject, approvalTypeLabel } from "@/lib/approvals";
@@ -267,14 +268,12 @@ export function ReviewApprovalModal({
       <div className="flex flex-col gap-5 px-4 py-5 sm:px-6">
         <p className="text-sm text-ink">{approval.summary}</p>
         {approval.follow_up?.photo_url && (
-          <a href={approval.follow_up.photo_url} target="_blank" rel="noreferrer" className="block" title="Open the full photo">
-            {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URLs, not optimisable assets */}
-            <img
-              src={approval.follow_up.photo_url}
-              alt="Photo of the meeting"
-              className="max-h-72 w-full rounded-xl border border-border bg-white object-contain"
-            />
-          </a>
+          <ZoomableImage
+            src={approval.follow_up.photo_url}
+            title="Meeting photo"
+            buttonClassName="block w-full"
+            className="max-h-72 w-full rounded-xl border border-border bg-white object-contain"
+          />
         )}
         <dl className="flex flex-col gap-2 text-sm">
           {details.map(([label, value]) => (
