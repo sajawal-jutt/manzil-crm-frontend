@@ -2,6 +2,7 @@
 
 import type { FollowUp } from "@/lib/api";
 import { PAYMENT_TASKS, optionLabel } from "@/lib/tasks";
+import { ZoomableImage } from "@/components/ui/ZoomableImage";
 
 const CALL_TYPES = ["call", "whatsapp", "follow_up", "contact_client"];
 const MEETING_TYPES = ["meeting", "site_visit", "arrange_meeting", "meet_client"];
@@ -184,36 +185,20 @@ export function LeadTimeline({
                   </p>
                 )}
                 {task.call_screenshot_url && (
-                  <a
-                    href={task.call_screenshot_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    title="Open the call screenshot"
-                    className="mt-2 block w-fit"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URLs, not optimisable assets */}
-                    <img
-                      src={task.call_screenshot_url}
-                      alt="Call screenshot"
-                      className="h-20 w-28 rounded-lg border border-border object-cover"
-                    />
-                  </a>
+                  <ZoomableImage
+                    src={task.call_screenshot_url}
+                    title="Call screenshot"
+                    buttonClassName="mt-2 block w-fit"
+                    className="h-20 w-28 rounded-lg border border-border object-cover"
+                  />
                 )}
                 {task.meeting_photo_url && (
-                  <a
-                    href={task.meeting_photo_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    title="Open the meeting photo"
-                    className="mt-2 block w-fit"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URLs, not optimisable assets */}
-                    <img
-                      src={task.meeting_photo_url}
-                      alt="Meeting photo"
-                      className="h-20 w-28 rounded-lg border border-border object-cover"
-                    />
-                  </a>
+                  <ZoomableImage
+                    src={task.meeting_photo_url}
+                    title="Meeting photo"
+                    buttonClassName="mt-2 block w-fit"
+                    className="h-20 w-28 rounded-lg border border-border object-cover"
+                  />
                 )}
                 <p className="mt-1 text-xs text-muted">
                   {formatAt(at(task))}

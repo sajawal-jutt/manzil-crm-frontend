@@ -228,6 +228,7 @@ async function sendRequest<T>(path: string, token: string | null, init?: Request
     onUnauthorized();
     throw new Error("Unauthorized");
   }
+  if (res.status === 403 && typeof window !== "undefined") window.dispatchEvent(new CustomEvent("forbidden"));
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     const msg = body?.message ?? res.statusText;
@@ -310,7 +311,8 @@ export type Me = TeamMember & {
   permissions: Permissions;
 };
 
-export const getMe = () => apiFetch<Me>("/auth/me");
+// Never cached: an admin can change a role at any time.
+export const getMe = () => apiFetch<Me>("/auth/me", { cache: "no-store" });
 
 export type PermissionDef = { key: string; module: string; label: string; scoped: boolean };
 
@@ -1366,7 +1368,7 @@ export type Payment = {
   /** Recorded money only counts as received once Accounts has confirmed the receipt. */
   verified: boolean;
   is_starred: boolean;
-  lead: { id: string; lead_no: number; client_name: string; project: TaxonomyRef | null };
+  lead: { id: string; lead_no: number; client_name: string; assigned_to_id: number | null; project: TaxonomyRef | null };
   created_at: string;
   updated_at: string;
 };

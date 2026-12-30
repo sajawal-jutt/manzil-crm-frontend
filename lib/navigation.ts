@@ -58,6 +58,31 @@ export function visibleSections(permissions: Permissions | undefined): NavSectio
 
 export const HELP_ITEM: NavItem = { label: "Help Center", icon: "help-center", href: "/help" };
 
+/** Screens that aren't in the menu. The most specific matching path decides. */
+const OTHER_PAGES: { path: string; permission?: string }[] = [
+  { path: "/customers/new", permission: "customers.create" },
+  { path: "/customers/*/edit", permission: "customers.edit" },
+  { path: "/help" },
+  { path: "/settings" },
+];
+
+/** What a screen needs before it opens: `permission` is unset when it is open to all staff. Null for a screen with no rule. */
+export function pageRule(pathname: string): { permission?: string } | null {
+  const matches = (path: string) => {
+    const wanted = path.split("/");
+    const actual = pathname.split("/");
+    return wanted.length <= actual.length && wanted.every((part, i) => part === "*" || part === actual[i]);
+  };
+  const pages = [
+    ...NAV_SECTIONS.flatMap((section) =>
+      section.items.flatMap((item) => (item.href ? [{ path: item.href, permission: item.permission }] : [])),
+    ),
+    ...OTHER_PAGES,
+  ];
+  const [rule] = pages.filter((page) => matches(page.path)).sort((a, b) => b.path.split("/").length - a.path.split("/").length);
+  return rule ?? null;
+}
+
 export function isActivePath(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }

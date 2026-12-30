@@ -25,7 +25,7 @@ const FUNNELS: Record<FunnelTab, { label: string; total: string; note: string; s
   calls: {
     label: "Calls",
     total: "Total Qualified Calls",
-    note: "Attempt: under 30s · Non qualified: 30–60s · Qualified: over 1 min. The agent enters each call's duration from its screenshot.",
+    note: "Attempt: under 30s · Non qualified: 30–60s · Qualified: over 1 min. The duration comes from each call's screenshot.",
     steps: [
       ["total", "Total"],
       ["attempt", "Attempt"],

@@ -115,6 +115,8 @@ function SortableDealCard({
         WebkitTouchCallout: "none",
       }}
       {...attributes}
+      // Without drag the card still opens and its menu still works.
+      aria-disabled={undefined}
       {...listeners}
       onClick={() => onOpen(lead)}
       className={`w-full touch-manipulation select-none ${
@@ -175,7 +177,7 @@ function Column({
   meta: StageMeta;
   stage: PipelineStage | undefined;
   leads: PipelineLead[];
-  canDrag: boolean;
+  canDrag: (lead: PipelineLead) => boolean;
   onOpen: (lead: PipelineLead) => void;
   onMove: (lead: PipelineLead, stage: PipelineStageId) => void;
   onViewAll: () => void;
@@ -191,7 +193,7 @@ function Column({
       <StageHeading meta={meta} count={count} total={stage?.total ?? 0} />
       <SortableContext items={leads.map((lead) => lead.id)} strategy={verticalListSortingStrategy}>
         {leads.map((lead) => (
-          <SortableDealCard key={lead.id} lead={lead} canDrag={canDrag} onOpen={onOpen} onMove={onMove} />
+          <SortableDealCard key={lead.id} lead={lead} canDrag={canDrag(lead)} onOpen={onOpen} onMove={onMove} />
         ))}
       </SortableContext>
       {count > leads.length && (
@@ -206,7 +208,7 @@ function Column({
 type PipelineBoardProps = {
   stages: PipelineStage[];
   isLoading: boolean;
-  canDrag: boolean;
+  canDrag: (lead: PipelineLead) => boolean;
   onOpenLead: (lead: PipelineLead) => void;
   /** Called after a deal changes stage, so the parent can refresh counts and totals. */
   onMoved: () => void;
