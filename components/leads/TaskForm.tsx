@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode, type SubmitEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type SubmitEvent } from "react";
 import { Select, type SelectOption } from "@/components/ui/Select";
 import {
   getPartnerProjects,
@@ -14,6 +14,7 @@ import {
   type LeadTemperature,
   type Unit,
 } from "@/lib/api";
+import { readCallDuration } from "@/lib/call-duration";
 import { UNIT_STATUSES } from "@/lib/inventory";
 import { leadStageLabel, needsPayment, pickableLeadStages } from "@/lib/leads";
 import { StagePaymentFields, emptyStagePayment, toStagePayment, type StagePaymentDraft } from "@/components/leads/StagePayment";
@@ -120,6 +121,19 @@ function MeetingPhotoField({
   );
 }
 
+/** How reading the duration off the call screenshot went. */
+type DurationRead = "reading" | "found" | "unanswered" | "failed";
+
+const DURATION_NOTES: Record<DurationRead, { text: string; className: string }> = {
+  reading: { text: "Reading the call duration from the screenshot...", className: "text-muted" },
+  found: { text: "Read from the latest call in the screenshot. Correct it if it's wrong.", className: "text-muted" },
+  unanswered: {
+    text: "The latest call in this screenshot lasted 0 seconds. Add a screenshot of the latest call, or set the sub-task to Not answered.",
+    className: "text-hot",
+  },
+  failed: { text: "We couldn't read the call duration from this screenshot. Please enter it yourself.", className: "text-hot" },
+};
+
 function SectionTitle({ children }: { children: ReactNode }) {
   return (
     <h3 className="border-b border-border pb-2 text-xs font-bold uppercase tracking-[1px] text-muted">
@@ -171,6 +185,8 @@ export function TaskForm({
   const [callMinutes, setCallMinutes] = useState("");
   const [callSeconds, setCallSeconds] = useState("");
   const [callScreenshot, setCallScreenshot] = useState<File | null>(null);
+  const [durationRead, setDurationRead] = useState<DurationRead>("reading");
+  const latestScreenshot = useRef<File | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -228,6 +244,24 @@ export function TaskForm({
   const paymentNeeded = needsPayment(lead.stage, targetStage);
   const week = Array.from({ length: 7 }, (_, i) => new Date(now.getTime() + i * 86_400_000));
 
+  async function handleScreenshotChange(file: File | null) {
+    // Cancelling the file picker keeps the screenshot already chosen.
+    if (!file) return;
+    latestScreenshot.current = file;
+    setCallScreenshot(file);
+    setCallMinutes("");
+    setCallSeconds("");
+    setError(null);
+    setDurationRead("reading");
+    const seconds = await readCallDuration(file).catch(() => null);
+    if (latestScreenshot.current !== file) return;
+    if (seconds) {
+      setCallMinutes(String(Math.floor(seconds / 60)));
+      setCallSeconds(String(seconds % 60));
+    }
+    setDurationRead(seconds === null ? "failed" : seconds === 0 ? "unanswered" : "found");
+  }
+
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!nextTask) return setError("Select the next task.");
@@ -237,10 +271,11 @@ export function TaskForm({
     if (needsPhoto && !photo) return setError("Add a photo of the meeting.");
     if (needsPhoto && photo && photo.size > MAX_PHOTO_BYTES) return setError("The photo is too large — the limit is 10 MB.");
     if (needsCallProof) {
-      if (Number(callSeconds) > 59) return setError("Seconds must be between 0 and 59.");
-      if (callDurationSec <= 0) return setError("Enter how long the call lasted.");
       if (!callScreenshot) return setError("Add a screenshot of the call showing its duration.");
       if (callScreenshot.size > MAX_PHOTO_BYTES) return setError("The screenshot is too large — the limit is 10 MB.");
+      if (durationRead === "reading") return setError("Wait a moment — the call duration is still being read.");
+      if (Number(callSeconds) > 59) return setError("Seconds must be between 0 and 59.");
+      if (callDurationSec <= 0) return setError("Enter how long the call lasted.");
     }
     setError(null);
     setIsSubmitting(true);
@@ -255,11 +290,12 @@ export function TaskForm({
         task_type: taskType,
         sub_task: subTask,
         completed_date: completedDate,
-        completed_time: completedTime,
+        // The server stores a time on every task, so one left empty is saved as now.
+        completed_time: completedTime || toTimeInput(new Date()),
         comment,
         next_task: nextTask,
         deadline_date: isTerminal ? undefined : deadlineDate,
-        deadline_time: isTerminal ? undefined : deadlineTime,
+        deadline_time: isTerminal ? undefined : deadlineTime || toTimeInput(new Date()),
         project_id: projectId || undefined,
         unit_id: unitId || undefined,
         temperature,
@@ -303,11 +339,10 @@ export function TaskForm({
               className={inputClass}
             />
           </Field>
-          <Field label="Completion time" htmlFor="task-completed-time" required>
+          <Field label="Completion time" htmlFor="task-completed-time">
             <input
               id="task-completed-time"
               type="time"
-              required
               value={completedTime}
               onChange={(e) => setCompletedTime(e.target.value)}
               className={inputClass}
@@ -330,42 +365,49 @@ export function TaskForm({
         {needsCallProof && (
           <>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label="Call duration" htmlFor="task-call-minutes" required>
-                <div className="flex items-center gap-2">
-                  <input
-                    id="task-call-minutes"
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={240}
-                    placeholder="0"
-                    aria-label="Minutes"
-                    value={callMinutes}
-                    onChange={(e) => setCallMinutes(e.target.value)}
-                    className={inputClass}
-                  />
-                  <span className="shrink-0 text-sm text-muted">min</span>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={59}
-                    placeholder="0"
-                    aria-label="Seconds"
-                    value={callSeconds}
-                    onChange={(e) => setCallSeconds(e.target.value)}
-                    className={inputClass}
-                  />
-                  <span className="shrink-0 text-sm text-muted">sec</span>
-                </div>
-              </Field>
               <Field label="Call screenshot" required>
-                <MeetingPhotoField photo={callScreenshot} onChange={setCallScreenshot} addLabel="+ Add screenshot" />
+                <MeetingPhotoField photo={callScreenshot} onChange={handleScreenshotChange} addLabel="+ Add screenshot" />
               </Field>
+              {callScreenshot && durationRead !== "reading" && (
+                <Field label="Call duration" htmlFor="task-call-minutes" required>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="task-call-minutes"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={240}
+                      placeholder="0"
+                      aria-label="Minutes"
+                      value={callMinutes}
+                      onChange={(e) => setCallMinutes(e.target.value)}
+                      className={inputClass}
+                    />
+                    <span className="shrink-0 text-sm text-muted">min</span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={59}
+                      placeholder="0"
+                      aria-label="Seconds"
+                      value={callSeconds}
+                      onChange={(e) => setCallSeconds(e.target.value)}
+                      className={inputClass}
+                    />
+                    <span className="shrink-0 text-sm text-muted">sec</span>
+                  </div>
+                </Field>
+              )}
             </div>
+            {callScreenshot && (
+              <p role="status" className={`-mt-2 text-xs ${DURATION_NOTES[durationRead].className}`}>
+                {DURATION_NOTES[durationRead].text}
+              </p>
+            )}
             <p className="-mt-2 text-xs text-muted">
-              Enter the duration shown in the screenshot. On the dashboard, under 30 sec counts as an attempt, 30–60 sec
-              as non qualified and over 1 min as qualified.
+              Take the screenshot of the call log right after the call, so this call is the latest one. On the dashboard, under
+              30 sec counts as an attempt, 30–60 sec as non qualified and over 1 min as qualified.
             </p>
           </>
         )}
@@ -436,11 +478,10 @@ export function TaskForm({
                   className={inputClass}
                 />
               </Field>
-              <Field label="Deadline time" htmlFor="task-deadline-time" required>
+              <Field label="Deadline time" htmlFor="task-deadline-time">
                 <input
                   id="task-deadline-time"
                   type="time"
-                  required
                   value={deadlineTime}
                   onChange={(e) => setDeadlineTime(e.target.value)}
                   className={inputClass}
