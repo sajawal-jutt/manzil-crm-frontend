@@ -4,11 +4,13 @@ import { useState, type SubmitEvent } from "react";
 import {
   createRole,
   updateRole,
+  type PermissionDef,
   type PermissionModule,
   type Role,
   type RoleGrant,
   type Scope,
 } from "@/lib/api";
+import { grant, revoke, type Grants } from "@/lib/role-grants";
 
 const inputClass =
   "w-full rounded-xl border border-border bg-white px-4 py-2 text-sm text-ink placeholder:text-placeholder focus:outline-none";
@@ -36,24 +38,21 @@ export function RoleFormModal({
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [isDefault, setIsDefault] = useState(initial?.is_default ?? false);
-  const [grants, setGrants] = useState<Map<string, Scope | null>>(
+  const [grants, setGrants] = useState<Grants>(
     () => new Map((initial?.permissions ?? []).map((grant) => [grant.permission, grant.scope])),
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function toggle(key: string, scoped: boolean) {
-    setGrants((current) => {
-      const next = new Map(current);
-      if (next.has(key)) next.delete(key);
+  function toggle(module: PermissionModule, { key, scoped }: PermissionDef) {
+    setGrants((current) =>
       // A newly ticked scoped permission starts at the narrowest reach.
-      else next.set(key, scoped ? "own" : null);
-      return next;
-    });
+      current.has(key) ? revoke(current, module, key) : grant(current, module, key, scoped ? "own" : null),
+    );
   }
 
-  function setScope(key: string, scope: Scope) {
-    setGrants((current) => new Map(current).set(key, scope));
+  function setScope(module: PermissionModule, key: string, scope: Scope) {
+    setGrants((current) => grant(current, module, key, scope));
   }
 
   function toggleModule(module: PermissionModule, on: boolean) {
@@ -170,7 +169,7 @@ export function RoleFormModal({
               <p className="text-sm font-bold text-ink">Permissions</p>
               <p className="text-xs text-muted">
                 Own, Team and All set whose records a permission reaches. A team is the people someone leads or
-                manages.
+                manages. Any permission ticks its section&apos;s View too, and removing View clears that section.
               </p>
             </div>
 
@@ -205,7 +204,7 @@ export function RoleFormModal({
                               type="checkbox"
                               checked={checked}
                               disabled={readOnly}
-                              onChange={() => toggle(permission.key, permission.scoped)}
+                              onChange={() => toggle(module, permission)}
                               className="size-4 shrink-0 accent-ink"
                             />
                             {permission.label}
@@ -224,7 +223,7 @@ export function RoleFormModal({
                                   aria-checked={checked && scope === option.id}
                                   title={option.hint}
                                   disabled={readOnly || !checked}
-                                  onClick={() => setScope(permission.key, option.id)}
+                                  onClick={() => setScope(module, permission.key, option.id)}
                                   className={`rounded-lg border px-3 py-1 text-xs font-bold transition-colors disabled:cursor-not-allowed ${
                                     checked && scope === option.id
                                       ? "border-ink bg-ink text-white"
