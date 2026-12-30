@@ -23,6 +23,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SpanCell } from "@/components/list/SpanCell";
 import {
+  getSessionUser,
   getProjectOptions,
   getPayments,
   getPaymentsSummary,
@@ -37,7 +38,7 @@ import {
 import { downloadCsv } from "@/lib/csv";
 import { formatMillions } from "@/lib/money";
 import { PAYMENT_STATUSES, PAYMENT_TYPES, paymentCode, paymentTypeLabel, recentMonths } from "@/lib/payments";
-import { useCan } from "@/lib/session";
+import { reaches, useCan, useScope } from "@/lib/session";
 import { formatDay } from "@/lib/time";
 
 type Filters = { search: string; projectId: string; paymentType: string; period: string };
@@ -96,7 +97,7 @@ function buildMetrics(summary: PaymentsSummary) {
 
 export default function AccountsPage() {
   const canCreate = useCan("payments.create");
-  const canRecord = useCan("payments.record");
+  const recordScope = useScope("payments.record");
   const canVerify = useCan("payments.verify");
 
   const [summary, setSummary] = useState<PaymentsSummary | null>(null);
@@ -387,7 +388,7 @@ export default function AccountsPage() {
                         <RowMenu
                           label={`More actions for ${paymentCode(payment)}`}
                           items={[
-                            ...(canRecord && payment.balance > 0
+                            ...(reaches(recordScope, payment.lead.assigned_to_id, getSessionUser()?.id) && payment.balance > 0
                               ? [{ label: "Record payment", onClick: () => setRecording(payment) }]
                               : []),
                             ...(canVerify && payment.status === "unverified"

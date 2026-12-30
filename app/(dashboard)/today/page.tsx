@@ -24,6 +24,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SpanCell } from "@/components/list/SpanCell";
 import {
+  getSessionUser,
   getAgents,
   getTodos,
   setFollowUpStarred,
@@ -34,7 +35,7 @@ import {
   type TodoWindow,
 } from "@/lib/api";
 import { whatsappUrl } from "@/lib/customers";
-import { useScope } from "@/lib/session";
+import { reaches, useScope } from "@/lib/session";
 import { NEXT_TASKS, TASK_TYPES, taskLabel } from "@/lib/tasks";
 import { formatClock, formatDay, genderLabel, timeAgo } from "@/lib/time";
 
@@ -95,6 +96,7 @@ export default function TodosPage({
   const isLinked = Boolean(linked.taskType || linked.dueDate || linkedRange.before || linkedRange.after);
 
   const leadScope = useScope("leads.view");
+  const editScope = useScope("leads.edit");
   // Only someone who sees other people's leads has anyone to filter by.
   const canFilterStaff = leadScope === "team" || leadScope === "all";
   const [todos, setTodos] = useState<FollowUp[]>([]);
@@ -325,6 +327,7 @@ export default function TodosPage({
               {!isLoading &&
                 todos.map((todo) => {
                   const agent = todo.lead.assigned_to;
+                  const canEdit = reaches(editScope, agent?.id, getSessionUser()?.id);
                   return (
                     <tr
                       key={todo.id}
@@ -336,6 +339,7 @@ export default function TodosPage({
                         <input
                           type="checkbox"
                           checked={todo.completed}
+                          disabled={!canEdit}
                           onChange={() => void run(setTaskStatus(todo.id, "completed"))}
                           aria-label={`Mark "${todo.text}" done`}
                           className={checkboxClass}
@@ -390,11 +394,15 @@ export default function TodosPage({
                             label={`More actions for "${todo.text}"`}
                             items={[
                               { label: "Open lead", onClick: () => void leadPopup.openLead(todo.lead.id) },
-                              { label: "Mark done", onClick: () => void run(setTaskStatus(todo.id, "completed")) },
-                              {
-                                label: todo.is_starred ? "Remove from favourites" : "Add to favourites",
-                                onClick: () => void run(setFollowUpStarred(todo.id, !todo.is_starred)),
-                              },
+                              ...(canEdit
+                                ? [
+                                    { label: "Mark done", onClick: () => void run(setTaskStatus(todo.id, "completed")) },
+                                    {
+                                      label: todo.is_starred ? "Remove from favourites" : "Add to favourites",
+                                      onClick: () => void run(setFollowUpStarred(todo.id, !todo.is_starred)),
+                                    },
+                                  ]
+                                : []),
                               {
                                 label: "WhatsApp client",
                                 href: whatsappUrl(todo.lead.client_number),

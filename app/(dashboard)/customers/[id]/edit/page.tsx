@@ -9,7 +9,8 @@ import { SuccessModal } from "@/components/ui/SuccessModal";
 import { PhoneInput } from "@/components/ui/PhoneInput";
 import { COUNTRIES, CUSTOMER_STAGES } from "@/lib/customers";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { getAgents, getCustomer, getSources, updateCustomer, type CustomerStage } from "@/lib/api";
+import { getAgents, getCustomer, getSessionUser, getSources, updateCustomer, type CustomerStage } from "@/lib/api";
+import { reaches, useAccess, useScope } from "@/lib/session";
 
 const inputClass =
   "w-full min-w-0 rounded-xl border border-border bg-white px-4 py-2.5 text-sm text-ink placeholder:text-placeholder focus:outline-none";
@@ -58,6 +59,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export default function EditCustomerPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const access = useAccess();
+  const editScope = useScope("customers.edit");
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -76,6 +79,7 @@ export default function EditCustomerPage() {
   const [existingNotes, setExistingNotes] = useState("");
   const [newNote, setNewNote] = useState("");
   const [assignTo, setAssignTo] = useState(UNASSIGNED_ID);
+  const [ownerId, setOwnerId] = useState<number | null>(null);
 
   const [agents, setAgents] = useState<SelectOption[]>([]);
   const [sources, setSources] = useState<SelectOption[]>([]);
@@ -113,6 +117,7 @@ export default function EditCustomerPage() {
         setCountry(customer.country);
         setStage(customer.stage);
         setExistingNotes(customer.notes ?? "");
+        setOwnerId(customer.assigned_to?.id ?? null);
         setAssignTo(customer.assigned_to ? String(customer.assigned_to.id) : UNASSIGNED_ID);
 
         setAgents(
@@ -170,7 +175,7 @@ export default function EditCustomerPage() {
     }
   }
 
-  if (isLoading) {
+  if (isLoading || !access) {
     return (
       <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
         <Skeleton className="h-4 w-24" />
@@ -191,6 +196,19 @@ export default function EditCustomerPage() {
         </Link>
         <p className="rounded-lg border border-dashed border-border py-16 text-center text-sm text-placeholder">
           {error ?? "That customer doesn't exist."}
+        </p>
+      </div>
+    );
+  }
+
+  if (!reaches(editScope, ownerId, getSessionUser()?.id)) {
+    return (
+      <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 px-4 py-6 sm:px-8 sm:py-8">
+        <Link href={`/customers/${params.id}`} className="text-sm text-muted transition-colors hover:text-ink">
+          ← Back to client
+        </Link>
+        <p className="rounded-lg border border-dashed border-border py-16 text-center text-sm text-placeholder">
+          Your role can&apos;t edit this client.
         </p>
       </div>
     );

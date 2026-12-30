@@ -87,13 +87,26 @@ function ensureAccess() {
   refreshAccess();
 }
 
+/** An admin may have changed this member's role since the page loaded. */
+function recheckAccess() {
+  if (loadingFor === null) refreshAccess();
+}
+
 function subscribeAccess(onChange: () => void) {
+  if (accessListeners.size === 0) {
+    window.addEventListener("focus", recheckAccess);
+    window.addEventListener("forbidden", recheckAccess);
+  }
   accessListeners.add(onChange);
   window.addEventListener("storage", ensureAccess);
   window.addEventListener("unauthorized", ensureAccess);
   ensureAccess();
   return () => {
     accessListeners.delete(onChange);
+    if (accessListeners.size === 0) {
+      window.removeEventListener("focus", recheckAccess);
+      window.removeEventListener("forbidden", recheckAccess);
+    }
     window.removeEventListener("storage", ensureAccess);
     window.removeEventListener("unauthorized", ensureAccess);
   };

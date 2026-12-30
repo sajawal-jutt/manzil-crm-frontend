@@ -25,6 +25,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SpanCell } from "@/components/list/SpanCell";
 import {
+  getSessionUser,
   getAgents,
   getTasks,
   setFollowUpStarred,
@@ -36,7 +37,7 @@ import {
   type TaskTab,
 } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
-import { useCan, useScope } from "@/lib/session";
+import { reaches, useCan, useScope } from "@/lib/session";
 import { NEXT_TASKS, TASK_TYPES, taskLabel } from "@/lib/tasks";
 import { formatClock, formatDay } from "@/lib/time";
 
@@ -96,6 +97,7 @@ export default function TasksPage({
 
 function TasksList({ linkedSearch }: { linkedSearch: string }) {
   const leadScope = useScope("leads.view");
+  const editScope = useScope("leads.edit");
   // Only someone who sees other people's leads has anyone to filter by.
   const canFilterStaff = leadScope === "team" || leadScope === "all";
   const canAddTask = useCan("tasks.manage");
@@ -357,6 +359,7 @@ function TasksList({ linkedSearch }: { linkedSearch: string }) {
                 tasks.map((task) => {
                   const status = STATUSES[task.status];
                   const agent = task.lead.assigned_to;
+                  const canEdit = reaches(editScope, agent?.id, getSessionUser()?.id);
                   return (
                     <tr
                       key={task.id}
@@ -395,9 +398,11 @@ function TasksList({ linkedSearch }: { linkedSearch: string }) {
                           label={`More actions for ${taskId(task)}`}
                           items={[
                             { label: "Open lead", onClick: () => void leadPopup.openLead(task.lead.id) },
-                            ...(task.completed
-                              ? [{ label: "Reopen task", onClick: () => void run(setTaskStatus(task.id, "open")) }]
-                              : [
+                            ...(!canEdit
+                              ? []
+                              : task.completed
+                                ? [{ label: "Reopen task", onClick: () => void run(setTaskStatus(task.id, "open")) }]
+                                : [
                                   {
                                     label: "Mark completed",
                                     onClick: () => void run(setTaskStatus(task.id, "completed")),
@@ -409,10 +414,14 @@ function TasksList({ linkedSearch }: { linkedSearch: string }) {
                                       onClick: () => void run(setTaskStatus(task.id, next)),
                                     })),
                                 ]),
-                            {
-                              label: task.is_starred ? "Remove from favourites" : "Add to favourites",
-                              onClick: () => void run(setFollowUpStarred(task.id, !task.is_starred)),
-                            },
+                            ...(canEdit
+                              ? [
+                                  {
+                                    label: task.is_starred ? "Remove from favourites" : "Add to favourites",
+                                    onClick: () => void run(setFollowUpStarred(task.id, !task.is_starred)),
+                                  },
+                                ]
+                              : []),
                             { label: "Call client", href: `tel:${task.lead.client_number}`, external: true },
                           ]}
                         />

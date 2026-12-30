@@ -47,14 +47,14 @@ function formatBudget(budget: number | null) {
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
-function PhotoLinkStatus({ link, onRevoke }: { link: MediaLink | undefined; onRevoke: (id: string) => void }) {
+function PhotoLinkStatus({ link, onRevoke }: { link: MediaLink | undefined; onRevoke?: (id: string) => void }) {
   if (!link) return null;
   const live = !link.revoked_at && new Date(link.expires_at) > new Date();
   const opened = link.open_count ? `opened ${link.open_count}×` : "not opened yet";
   return (
     <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted">
       <span>Photo link sent {shortDate(link.created_at)} · {opened} · {link.revoked_at ? "turned off" : live ? `works until ${shortDate(link.expires_at)}` : "expired"}</span>
-      {live && (
+      {live && onRevoke && (
         <button type="button" onClick={() => onRevoke(link.id)} className="font-bold text-hot hover:underline">
           Turn off
         </button>
@@ -63,7 +63,15 @@ function PhotoLinkStatus({ link, onRevoke }: { link: MediaLink | undefined; onRe
   );
 }
 
-function ChatbotMatches({ leadId, matches }: { leadId: string; matches: NonNullable<Lead["chatbot_matches"]> }) {
+function ChatbotMatches({
+  leadId,
+  matches,
+  canEdit,
+}: {
+  leadId: string;
+  matches: NonNullable<Lead["chatbot_matches"]>;
+  canEdit: boolean;
+}) {
   const shownOn = shortDate(matches.shown_at);
   const [links, setLinks] = useState<MediaLink[]>([]);
 
@@ -110,7 +118,7 @@ function ChatbotMatches({ leadId, matches }: { leadId: string; matches: NonNulla
                   <p className="truncate text-xs text-muted">
                     {[unit.unit_type, unit.beds ? `${unit.beds} bed` : null].filter(Boolean).join(" · ") || "—"}
                   </p>
-                  <PhotoLinkStatus link={latestLink(unit.unit_id)} onRevoke={revoke} />
+                  <PhotoLinkStatus link={latestLink(unit.unit_id)} onRevoke={canEdit ? revoke : undefined} />
                 </div>
                 <p className="shrink-0 font-bold text-ink">{formatLakhCrore(unit.price)}</p>
               </li>
@@ -154,7 +162,7 @@ type LeadDetailModalProps = {
 
 /** Everything about one lead in one place: its details, all the work done on it, and the next task to log. */
 export function LeadDetailModal({ lead, onClose, onChanged }: LeadDetailModalProps) {
-  const canAssign = useCan("leads.assign");
+  const mayAssign = useCan("leads.assign");
   const canDelete = useCan("leads.delete");
   const editScope = useScope("leads.edit");
   const [currentLead, setCurrentLead] = useState(lead);
@@ -180,7 +188,7 @@ export function LeadDetailModal({ lead, onClose, onChanged }: LeadDetailModalPro
   // Only for leads.assign: these lists feed the edit dropdowns. Names for display come nested
   // on the lead itself, so nobody else fetches them.
   useEffect(() => {
-    if (!lead || !canAssign) return;
+    if (!lead || !mayAssign) return;
     Promise.all([getInterests(), getCategories(), getAgents()])
       .then(([interestList, categoryList, agentList]) => {
         setInterests(interestList);
@@ -188,7 +196,7 @@ export function LeadDetailModal({ lead, onClose, onChanged }: LeadDetailModalPro
         setAgents(agentList.map((a) => ({ id: String(a.id), name: `${a.first_name} ${a.last_name}` })));
       })
       .catch(() => {});
-  }, [lead, canAssign]);
+  }, [lead, mayAssign]);
 
   useEffect(() => {
     if (!lead) return;
@@ -205,6 +213,7 @@ export function LeadDetailModal({ lead, onClose, onChanged }: LeadDetailModalPro
   if (!currentLead) return null;
 
   const canAddTask = reaches(editScope, currentLead.assigned_to?.id, getSessionUser()?.id);
+  const canAssign = mayAssign && canAddTask;
   const isDirty =
     draftInterestId !== (currentLead.interest_id ?? "") ||
     draftCategoryId !== (currentLead.category_id ?? "") ||
@@ -434,7 +443,7 @@ export function LeadDetailModal({ lead, onClose, onChanged }: LeadDetailModalPro
                 </div>
               )}
 
-              {isOpen && (
+              {isOpen && canAddTask && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-white/60 px-4 py-3">
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-ink">
@@ -456,7 +465,7 @@ export function LeadDetailModal({ lead, onClose, onChanged }: LeadDetailModalPro
                 </div>
               )}
 
-              {currentLead.chatbot_matches && <ChatbotMatches leadId={currentLead.id} matches={currentLead.chatbot_matches} />}
+              {currentLead.chatbot_matches && <ChatbotMatches leadId={currentLead.id} matches={currentLead.chatbot_matches} canEdit={canAddTask} />}
 
               {canDelete && (
                 <button

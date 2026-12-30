@@ -12,6 +12,7 @@ import { headCellClass, headRowClass, rowClass, tableClass } from "@/components/
 import { PipelineBoard } from "@/components/PipelineBoard";
 import { Icon } from "@/components/ui/Icon";
 import {
+  getSessionUser,
   getAgents,
   getProjectOptions,
   getPipeline,
@@ -24,7 +25,7 @@ import {
 import { downloadCsv } from "@/lib/csv";
 import { PIPELINE_COLUMNS } from "@/lib/leads";
 import { formatMoney } from "@/lib/money";
-import { useScope } from "@/lib/session";
+import { reaches, useScope } from "@/lib/session";
 import { formatClock } from "@/lib/time";
 
 type View = "board" | "summary" | "mine";
@@ -57,6 +58,7 @@ function recentMonths() {
 
 export default function PipelinePage() {
   const leadScope = useScope("leads.view");
+  const editScope = useScope("leads.edit");
   // Only someone who sees other people's leads has anyone to filter by.
   const canFilterStaff = leadScope === "team" || leadScope === "all";
   const [pipeline, setPipeline] = useState<PipelineResponse | null>(null);
@@ -277,7 +279,7 @@ export default function PipelinePage() {
           <PipelineBoard
             stages={shown?.stages ?? []}
             isLoading={!shown}
-            canDrag
+            canDrag={(lead) => reaches(editScope, lead.assigned_to?.id, getSessionUser()?.id)}
             onOpenLead={setSelectedLead}
             onMoved={load}
             onViewAll={() => setShowAll(true)}

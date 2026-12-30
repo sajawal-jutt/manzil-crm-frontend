@@ -313,7 +313,7 @@ export default function CustomerDetailPage() {
             ) : (
               <div className="flex flex-col items-start gap-3">
                 <p className="text-sm text-placeholder">No agent assigned yet.</p>
-                {canAssign && (
+                {canAssign && canEdit && (
                   <Link
                     href={`/customers/${customer.id}/edit`}
                     className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-dash-bg"
