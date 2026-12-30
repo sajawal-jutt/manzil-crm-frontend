@@ -11,7 +11,8 @@
     "lint": "eslint",
     "test:cache": "node --test scripts/test-api-cache.mjs",
     "test:call-duration": "node --test scripts/test-call-duration.mjs",
-    "test:page-access": "node --test scripts/test-page-access.mjs"
+    "test:page-access": "node --test scripts/test-page-access.mjs",
+    "test:role-grants": "node --test scripts/test-role-grants.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
